@@ -134,7 +134,7 @@ def health() -> dict[str, Any]:
         "name": "GAZERA Core",
         "version": APP_VERSION,
         "license": "MIT",
-        "features": ["ivt", "aoi", "statistics", "rgb_exclusion"],
+        "features": ["ivt", "aoi", "aoi_transitions", "gaze_entropy", "statistics", "rgb_exclusion", "markdown_report"],
         "notices": NOTICE,
     }
 
@@ -165,7 +165,7 @@ async def analyze(
 @app.post("/api/export")
 async def export(
     file: UploadFile = File(...),
-    fmt: str = Query("xlsx", pattern="^(xlsx|csv|json)$"),
+    fmt: str = Query("xlsx", pattern="^(xlsx|csv|json|md)$"),
     mapping: str | None = Form(None),
     config: str | None = Form(None),
     stimulus: UploadFile | None = File(None, description="optional stimulus image or video"),
@@ -178,6 +178,13 @@ async def export(
             body.encode("utf-8"),
             media_type="application/json; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{stem}_gazera.json"'},
+        )
+    if fmt == "md":
+        body = gz.markdown_report(result, metadata={"Source file": file.filename, "GAZERA version": APP_VERSION})
+        return Response(
+            body.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{stem}_gazera.md"'},
         )
     if fmt == "csv":
         buffer = io.StringIO()

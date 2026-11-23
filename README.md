@@ -9,7 +9,7 @@ Clean-room, vendor-neutral, **MIT-licensed** research software by
 - Web workbench (browser only, no install): <https://sunbear5020.github.io/gazera/>
 - Workbench source in this repository: [`web/`](web/) — the same files the live site serves
 - Python engine: this repository / this folder (`deploy/gazera/`)
-- Version: **0.1.0 (GAZERA Core)**
+- Version: **0.2.0 (GAZERA Core)**
 
 > GAZERA is an independent open-source project developed by FEI · HEL Lab
 > (Gyeongsang National University) under the MIT License. It is not affiliated
@@ -24,9 +24,21 @@ Clean-room, vendor-neutral, **MIT-licensed** research software by
 
 GAZERA는 **시선추적 장비에서 내보낸 표준 구분자 텍스트(CSV/TSV)를 읽어** 데이터
 품질을 점검하고, 응시(Fixation)·도약(Saccade)·관심영역(AOI) 지표를 산출하고,
-조건 간 통계 비교와 Excel 보고서까지 만들어 주는 연구용 소프트웨어입니다.
+조건 간 통계 비교와 Excel·JSON·Markdown 보고서까지 만들어 주는 연구용
+소프트웨어입니다. v0.2.0은 여기에 **AOI 전이행렬·시선 엔트로피**(Krejtz et al.,
+2014)와 **지표 정의·근거·경계(Methodology & Boundaries)**를 더했습니다.
 측정·장비 제어 프로그램이 아니라, **이미 측정된 자료를 연구 목적에 맞게 다시
 분석하는 엔진**입니다.
+
+### v0.2.0에서 달라진 것
+
+| 항목 | 내용 |
+| --- | --- |
+| AOI 전이행렬 | 응시열에서 AOI 간 전이 횟수·확률 행렬 (자기 전이·AOI 밖 응시 제외) |
+| 시선 엔트로피 | 정지 엔트로피 `H_s = −Σπ_i log2 π_i`, 전이 엔트로피 `H_t = Σπ_i·(−Σ_j p_ij log2 p_ij)` — bits 및 `log2(AOI 수)` 정규화 |
+| 보고서 | Markdown 분석 보고서(`export_markdown`), JSON `schema_version 0.2.0`, Excel `Methodology` 시트 |
+| 재현성 출처 | `gazera_core/provenance.py` — 모든 지표·통계의 수식·단위·참고문헌(DOI)·경계(`measured`/`derived`/`exploratory`) |
+| 웹 워크벤치 | v0.2 UI, Markdown/JSON 다운로드, 지표 정의 패널, AOI 전이 요약·엔트로피 표 |
 
 ### 클린룸 · 라이선스 원칙 (최우선)
 
@@ -91,8 +103,8 @@ python3 -m http.server 8000
 
 ```
 CSV/TSV ──▶ loader ──▶ cleaner ──▶ ivt ──▶ metrics ──▶ stats ──▶ exporter
-           인코딩·구분자   품질검사     I-VT     Fix/Sac/AOI   조건 비교   xlsx/json/csv
-           헤더·컬럼 매핑   결측·유효율   분류      지표 산출
+           인코딩·구분자   품질검사     I-VT     Fix/Sac/AOI   조건 비교   xlsx/json/md/csv
+           헤더·컬럼 매핑   결측·유효율   분류      전이·엔트로피  검정        + provenance
 ```
 
 | 모듈 | 역할 |
@@ -100,9 +112,10 @@ CSV/TSV ──▶ loader ──▶ cleaner ──▶ ivt ──▶ metrics ─�
 | `gazera_core/loader.py` | 인코딩(UTF-8/CP949/EUC-KR/UTF-16) · 구분자(`, \t ; \|`) · 머리말 자동 감지, 벤더 중립 컬럼 자동 매핑 + 수동 매핑 |
 | `gazera_core/cleaner.py` | 행수·유효 시선 비율·추정 Hz·결측률·타임스탬프 단조성·화면 밖 좌표 품질 보고, 짧은 결측 보간 |
 | `gazera_core/ivt.py` | 원시 좌표만 있을 때 I-VT로 Fixation/Saccade 자체 분류 (화면 기하 기반 px/deg 추정) |
-| `gazera_core/metrics.py` | 응시 횟수·총/평균/중앙 시간, 도약 빈도·진폭·속도, AOI 체류시간·방문횟수·TTFF |
+| `gazera_core/metrics.py` | 응시 횟수·총/평균/중앙 시간, 도약 빈도·진폭·속도, AOI 체류시간·방문횟수·TTFF, AOI 전이행렬·정지/전이 엔트로피 |
 | `gazera_core/stats.py` | 기술통계, 정규성(Shapiro-Wilk) 후 t-test/Mann-Whitney/Wilcoxon/ANOVA/Kruskal-Wallis, 효과크기, Holm 보정 |
-| `gazera_core/exporter.py` | Excel 다중 시트, CSV(UTF-8 BOM), JSON |
+| `gazera_core/provenance.py` | 지표·통계의 수식·단위·참고문헌(DOI)·경계(`measured`/`derived`/`exploratory`) |
+| `gazera_core/exporter.py` | Excel 다중 시트(+`Methodology`), CSV(UTF-8 BOM), JSON(`schema_version 0.2.0`), Markdown 보고서 |
 | `gazera_core/synthetic.py` | 100 % 합성 시선 데이터 생성기 (도시숲 vs 도심 가로, 정답 라벨 포함) |
 | `gazera_core/stimulus.py` | 자극 이미지(정지)·동영상의 RGB 제외 필터 — 좌표별 픽셀 색을 읽어 특정 색 위의 시선을 제외 |
 | `gazera_core/pipeline.py` | 위 전 과정을 하나로 묶는 `analyze()` / `analyze_file()` |
@@ -207,15 +220,42 @@ print(result.rgb_filter.to_dict())   # 제외 건수·비율·색상별 집계·
 ### 결과물
 
 - `results/<파일명>_gazera.xlsx` — README, Summary, Quality, Quality by recording,
-  Participants, Conditions, Statistics, AOI, Fixation by condition, Saccade by condition
+  Participants, Conditions, Statistics, AOI, AOI transitions, AOI transition pooled,
+  AOI entropy, Fixation by condition, Saccade by condition, **Methodology**
   (+ 자극 RGB 제외를 쓰면 `RGB filter` 시트)
-- `results/<파일명>_gazera.json` — 전체 보고서 (웹/API와 동일 스키마 `gazera.result.v1`)
+- `results/<파일명>_gazera.json` — 전체 보고서 (웹/API와 동일 스키마 `gazera.result.v1` +
+  `schema_version: "0.2.0"` + `methodology` 블록)
+- `results/<파일명>_gazera.md` — **Markdown 분석 보고서** (데이터·설정, 품질, 응시·도약,
+  AOI, 전이·엔트로피, 조건 비교, 지표 정의·근거·경계, 고지). `--no-markdown`으로 생략.
 - `results/*.csv` — 시트별 CSV
+
+### AOI 전이와 시선 엔트로피
+
+응시(고정) 구간의 중심이 들어간 AOI를 시간순으로 이어 붙여 전이를 셉니다.
+연속한 두 응시가 **서로 다른 AOI**에 있을 때만 전이로 세고(A→A 제외), AOI 밖
+응시는 사슬을 끊습니다. 기록(recording) 경계는 전이로 세지 않습니다.
+
+```python
+from gazera_core import aoi_transition_analysis, analyze, default_aois
+
+result = analyze(data)
+print(result.transitions.pooled)
+# {'n_fixations': 345, 'n_transitions': 198, 'stationary_entropy_bits': 1.56, ...}
+print(result.transitions.probabilities)   # 행=from, 열=to
+print(result.transitions.by_condition)    # 조건별 전이·엔트로피 요약
+```
+
+- **정지 엔트로피** `H_s = −Σ π_i log2 π_i` — AOI별 응시 비중의 분포 엔트로피
+- **전이 엔트로피** `H_t = Σ π_i · (−Σ_j p_ij log2 p_ij)` — 전이행렬을 정지분포로 가중한 평균
+- 단위는 bits이며 `log2(정의된 AOI 수)`로 나눈 정규화 값도 함께 보고합니다.
+- 근거: Krejtz, Szmidt, Duchowski & Krejtz (2014), ETRA '14, doi:10.1145/2578153.2578176.
+- 경계: AOI 구성(개수·크기)이 다르면 엔트로피를 직접 비교하지 않습니다. 전이가
+  5회 미만인 조건의 값은 탐색적으로만 읽습니다.
 
 ### 테스트
 
 ```bash
-python -m pytest            # 89 tests
+python -m pytest            # 103 tests
 python -m pytest -k ivt -v
 ```
 
@@ -235,8 +275,8 @@ Actions가 다음 푸시부터 자동으로 돕니다. 로컬에서는 `python -
 
 | 단계 | 이름 | 내용 | 상태 |
 | --- | --- | --- | --- |
-| 1차 | **GAZERA Core** | 파일 자동 인식, 품질검사, Fixation·Saccade·AOI, 기술통계, Excel 출력 | **이 버전 (0.1.0)** |
-| 2차 | **GAZERA Visual** | Heatmap·Scanpath·응시순서·AOI 전이행렬·피험자/집단 비교 (Python: PNG/PDF) | 웹 워크벤치에 미리보기 구현 |
+| 1차 | **GAZERA Core** | 파일 자동 인식, 품질검사, Fixation·Saccade·AOI, 기술통계, Excel 출력 | 완료 (0.1.0) |
+| 2차 | **GAZERA Visual** | Heatmap·Scanpath·응시순서·**AOI 전이행렬·시선 엔트로피**·피험자/집단 비교 | **이 버전 (0.2.0)** · PNG/PDF 출력은 다음 단계 |
 | 3차 | **GAZERA AI** | 환경영상 자동 분할, 시선–환경요소 매칭, 시선패턴 군집, HRV 등 생리자료 통합 | 설계 단계 |
 
 > 웹 워크벤치는 1차 기능에 더해 Heatmap/Scanpath **미리보기**를 브라우저
@@ -343,6 +383,18 @@ curl -F "file=@demo.tsv" -o report.xlsx http://127.0.0.1:8000/api/export
 - **AOI dwell ratio** — dwell / total fixation duration of the recording.
 - **AOI visits** — number of fixations entering the AOI.
 - **TTFF** — time from recording start to the first fixation inside the AOI.
+- **AOI transition** — a consecutive pair of fixations inside two *different*
+  AOIs; fixations outside every AOI break the chain and self-transitions are not
+  counted.
+- **Stationary gaze entropy** — `H_s = −Σ π_i log2 π_i`, the entropy of the AOI
+  share of fixations.
+- **Transition gaze entropy** — `H_t = Σ π_i · (−Σ_j p_ij log2 p_ij)`, the AOI
+  transition matrix weighted by the stationary distribution (Krejtz et al., 2014).
+  Normalised by `log2(k)` over k defined AOIs.
+
+Every definition, unit, formula, DOI and boundary (`measured` / `derived` /
+`exploratory`) is also emitted as a `Methodology` Excel sheet, a `methodology`
+JSON block and a section of the Markdown report (`gazera_core/provenance.py`).
 
 Statistics: Shapiro-Wilk per group; Welch t-test or Mann-Whitney U for two
 groups; paired t / Wilcoxon signed-rank for repeated measures; one-way ANOVA or
@@ -366,7 +418,7 @@ gazera/
 │   ├── __init__.py  __main__.py  cli.py
 │   ├── loader.py  cleaner.py  ivt.py
 │   ├── metrics.py  stats.py  exporter.py
-│   ├── synthetic.py  stimulus.py  pipeline.py
+│   ├── provenance.py  synthetic.py  stimulus.py  pipeline.py
 ├── examples/
 │   └── (generated demo data lands here in the docs example)
 └── tests/
@@ -374,13 +426,13 @@ gazera/
     ├── test_api.py  test_cleaner.py  test_ivt.py
     ├── test_loader.py  test_metrics.py  test_stats.py
     ├── test_rgb_filter.py
-    └── test_synthetic_pipeline.py
+    └── test_synthetic_pipeline.py  test_transitions_provenance.py
 ```
 
 ### Citation
 
 > FEI · HEL Lab (2026). GAZERA: Intelligent Eye-Tracking Data Analytics
-> (Version 0.1.0) [Computer software]. Gyeongsang National University. MIT License.
+> (Version 0.2.0) [Computer software]. Gyeongsang National University. MIT License.
 
 ### Contact
 

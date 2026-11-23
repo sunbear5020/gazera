@@ -15,5 +15,6 @@ urban street), 10 participants, 10 s per condition, 60 Hz, with ground-truth
 checking an installation, for teaching, and for comparing settings of the I-VT
 classifier against known fixations.
 
-`examples/results/` then contains the multi-sheet Excel workbook, JSON report
-and per-table CSV files.
+`examples/results/` then contains the multi-sheet Excel workbook (including the
+`Methodology` sheet), the JSON report (`schema_version 0.2.0`), the Markdown
+analysis report and per-table CSV files.

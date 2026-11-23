@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from .exporter import export_csv, export_excel, export_json
+from .exporter import export_csv, export_excel, export_json, export_markdown
 from .pipeline import AnalysisConfig, analyze_file
 from .stimulus import parse_colors
 from .synthetic import SyntheticConfig, write_dataset
@@ -79,6 +79,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="video frame sampling interval in ms (default 200)",
     )
     analyze.add_argument("--json", action="store_true", help="also print the JSON report to stdout")
+    analyze.add_argument(
+        "--no-markdown",
+        action="store_true",
+        help="skip the Markdown report (written next to the JSON by default)",
+    )
     return parser
 
 
@@ -142,6 +147,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         export_json(out / f"{args.file.stem}_gazera.json", result.to_dict())
         export_csv(out, result.sheets(), prefix=args.file.stem)
+        markdown_path = None
+        if not args.no_markdown:
+            markdown_path = export_markdown(
+                out / f"{args.file.stem}_gazera.md",
+                result,
+                metadata={
+                    "Source": str(args.file),
+                    "Version": __version__,
+                    "Boundaries": "measured = exported value · derived = deterministic formula · exploratory = assumption-dependent",
+                },
+            )
 
         summary = result.summary()
         print(f"Rows: {summary['rows']:,} · recordings: {summary['recordings']} · subjects: {len(summary['subjects'])}")
@@ -161,7 +177,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"RGB filter: {rgb.kind} · {rgb.excluded_samples:,} of {rgb.samples_total:,} samples "
                 f"excluded ({rgb.excluded_ratio:.1%}) · tolerance {rgb.tolerance:.0f}"
             )
+        if result.transitions is not None:
+            pooled = result.transitions.pooled
+            print(
+                f"AOI transitions: {pooled['n_transitions']:,} · stationary entropy "
+                f"{pooled['stationary_entropy_bits']:.3f} bits · transition entropy "
+                f"{pooled['transition_entropy_bits']:.3f} bits"
+            )
         print(f"Excel: {workbook}")
+        if markdown_path is not None:
+            print(f"Markdown: {markdown_path}")
         if args.json:
             print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2, default=str))
         return 0

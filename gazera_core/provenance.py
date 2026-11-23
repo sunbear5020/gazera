@@ -1,0 +1,484 @@
+"""Provenance: what each number is, how it is computed, and where it stops.
+
+Every metric, QC figure and statistic GAZERA reports carries a record here:
+the formula, the unit, whether it is **measured**, **derived** or
+**exploratory**, the reference it follows, and the boundary beyond which it must
+not be read.  The Excel workbook gets a ``Methodology`` sheet, the JSON bundle a
+``methodology`` block and the Markdown report a definitions table from the same
+records, so a reader can audit a figure without opening the source.
+
+Boundaries
+----------
+``measured``
+    Passed through from the export unchanged (timestamps, gaze coordinates,
+    validity flags, participant/condition names).  GAZERA did not create it.
+``derived``
+    A deterministic arithmetic combination of measured values under a stated
+    formula and parameters.  Reproducible from the same input, but not itself
+    measured: I-VT segments, AOI dwell, transition counts, entropy, test
+    statistics.
+``exploratory``
+    A value whose interpretation depends on distributional assumptions, chosen
+    parameters or a small sample.  It may order recordings; it does not settle a
+    hypothesis on its own.  Inferential p-values and per-condition entropy on a
+    handful of fixations are read this way.
+
+License: MIT · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, Iterable, List, Optional
+
+#: Version of the result bundle this provenance block describes.
+SCHEMA_VERSION = "0.2.0"
+
+BOUNDARIES: Dict[str, Dict[str, str]] = {
+    "measured": {
+        "label": "실측 (measured)",
+        "text": "장비가 기록해 내보낸 값 그대로입니다. GAZERA는 값을 만들지 않습니다.",
+    },
+    "derived": {
+        "label": "파생 (derived)",
+        "text": "실측값에 명시된 수식과 파라미터를 적용해 결정론적으로 계산한 값입니다. 같은 입력이면 같은 값이 나오지만, 그 자체가 측정값은 아닙니다.",
+    },
+    "exploratory": {
+        "label": "탐색 (exploratory)",
+        "text": "분포 가정·선택한 파라미터·표본 크기에 해석이 좌우되는 값입니다. 경향을 정렬할 수는 있지만, 그것만으로 가설을 확정하지 않습니다.",
+    },
+}
+
+#: Reference anchors, with the identifier used by the metric records.
+REFERENCES: Dict[str, Dict[str, Optional[str]]] = {
+    "salvucci2000": {
+        "citation": "Salvucci, D. D., & Goldberg, J. H. (2000). Identifying fixations and saccades in eye-tracking protocols. Proceedings of ETRA '00, 71–78.",
+        "doi": "10.1145/355017.355028",
+    },
+    "krejtz2014": {
+        "citation": "Krejtz, K., Szmidt, T., Duchowski, A. T., & Krejtz, I. (2014). Entropy-based statistical analysis of eye movement transitions. Proceedings of ETRA '14, 159–166.",
+        "doi": "10.1145/2578153.2578176",
+    },
+    "duchowski2017": {
+        "citation": "Duchowski, A. T. (2017). Eye Tracking Methodology: Theory and Practice (3rd ed.). Springer.",
+        "doi": "10.1007/978-3-319-57883-5",
+    },
+    "holmqvist2011": {
+        "citation": "Holmqvist, K., Nyström, M., Andersson, R., Dewhurst, R., Jarodzka, H., & van de Weijer, J. (2011). Eye Tracking: A Comprehensive Guide to Methods and Measures. Oxford University Press.",
+        "doi": None,
+    },
+    "shapiro1965": {
+        "citation": "Shapiro, S. S., & Wilk, M. B. (1965). An analysis of variance test for normality (complete samples). Biometrika, 52(3–4), 591–611.",
+        "doi": "10.1093/biomet/52.3-4.591",
+    },
+    "welch1947": {
+        "citation": "Welch, B. L. (1947). The generalization of Student's problem when several different population variances are involved. Biometrika, 34(1–2), 28–35.",
+        "doi": "10.1093/biomet/34.1-2.28",
+    },
+    "student1908": {
+        "citation": "Student (1908). The probable error of a mean. Biometrika, 6(1), 1–25.",
+        "doi": "10.1093/biomet/6.1.1",
+    },
+    "mann1947": {
+        "citation": "Mann, H. B., & Whitney, D. R. (1947). On a test of whether one of two random variables is stochastically larger than the other. Annals of Mathematical Statistics, 18(1), 50–60.",
+        "doi": "10.1214/aoms/1177730491",
+    },
+    "wilcoxon1945": {
+        "citation": "Wilcoxon, F. (1945). Individual comparisons by ranking methods. Biometrics Bulletin, 1(6), 80–83.",
+        "doi": "10.2307/3001968",
+    },
+    "cohen1988": {
+        "citation": "Cohen, J. (1988). Statistical Power Analysis for the Behavioral Sciences (2nd ed.). Lawrence Erlbaum Associates.",
+        "doi": None,
+    },
+    "cureton1956": {
+        "citation": "Cureton, E. E. (1956). Rank-biserial correlation. Psychometrika, 21(3), 287–290.",
+        "doi": "10.1007/BF02289138",
+    },
+    "holm1979": {
+        "citation": "Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2), 65–70.",
+        "doi": "10.2307/4615733",
+    },
+}
+
+GROUPS: Dict[str, str] = {
+    "quality": "데이터 품질",
+    "ivt": "응시·도약 (I-VT)",
+    "aoi": "관심영역 (AOI)",
+    "transition": "AOI 전이·시선 엔트로피",
+    "statistics": "통계 검정",
+}
+
+
+def _record(
+    key: str,
+    label: str,
+    group: str,
+    unit: str,
+    boundary: str,
+    *,
+    kind: str = "derived",
+    formula: Optional[str] = None,
+    reference: Optional[str] = None,
+    note: Optional[str] = None,
+) -> tuple[str, Dict[str, Any]]:
+    return key, {
+        "key": key,
+        "label": label,
+        "group": group,
+        "group_label": GROUPS[group],
+        "unit": unit,
+        "kind": kind,
+        "formula": formula,
+        "reference": reference,
+        "boundary": boundary,
+        "note": note,
+    }
+
+
+METHODOLOGY: Dict[str, Dict[str, Any]] = dict(
+    [
+        # ------------------------------------------------------------ quality
+        _record(
+            "valid_ratio",
+            "유효 시선 비율",
+            "quality",
+            "0–1",
+            "유효성 열의 약속(0=유효 / 0–4 척도)을 자동 판별합니다. 유효성 열이 없으면 모든 행을 유효로 간주하므로 이 값은 1이 되며, 그것이 데이터가 깨끗하다는 뜻은 아닙니다.",
+            formula="n(valid = True) / n(samples)",
+            note="QC",
+        ),
+        _record(
+            "missing_ratio",
+            "결측 좌표 비율",
+            "quality",
+            "0–1",
+            "좌표가 비어 있는 행의 비율입니다. 결측이 곧 제외된 시선은 아니며, 짧은 공백은 보간되고 긴 공백은 구간을 나눕니다.",
+            formula="n(gaze_x 또는 gaze_y 결측) / n(samples)",
+            note="QC",
+        ),
+        _record(
+            "sample_rate_hz",
+            "추정 샘플링 주기",
+            "quality",
+            "Hz",
+            "파일의 타임스탬프 간격 중앙값에서 추정한 값이며 장비 사양값이 아닙니다. 행이 불규칙하거나 병합된 파일이면 실제 주기와 다를 수 있습니다.",
+            formula="1000 / median(Δt), Δt = t[i] − t[i−1] (ms)",
+            note="QC",
+        ),
+        _record(
+            "rgb_excluded_ratio",
+            "RGB 제외 비율",
+            "quality",
+            "0–1",
+            "자극 픽셀 색을 읽어 제외한 비율입니다. 프레임 샘플링 간격과 색 허용 오차에 따라 달라지므로 두 파라미터를 보고서에 함께 적습니다. 동영상은 버킷당 한 프레임만 읽습니다.",
+            formula="n(sample이 제외색 위) / n(samples)",
+            note="정지 이미지·동영상 자극",
+        ),
+        # ---------------------------------------------------------------- ivt
+        _record(
+            "fixation_count",
+            "응시 횟수",
+            "ivt",
+            "count",
+            "I-VT 임계값(기본 30 °/s)과 최소 응시시간(기본 60 ms)에 따라 달라집니다. 설정이 다른 연구의 횟수와 직접 비교하지 않습니다.",
+            formula="fixation으로 분류된 구간 수",
+            reference="salvucci2000",
+        ),
+        _record(
+            "fixation_duration_ms",
+            "응시 시간",
+            "ivt",
+            "ms",
+            "구간의 첫 샘플과 끝 샘플 시각의 차이입니다. 샘플 하나짜리 구간은 0 ms로 남으며, 실제 응시 지속시간은 그보다 약간 깁니다.",
+            formula="end_ms − start_ms (first/last sample of the segment)",
+            reference="salvucci2000",
+        ),
+        _record(
+            "fixation_rate_per_s",
+            "초당 응시 빈도",
+            "ivt",
+            "1/s",
+            "분석에 포함된 구간 길이 합으로 나눈 값입니다. 시선이 없는 공백이 많으면 값이 올라갑니다.",
+            formula="fixation_count / Σ(segment duration, s)",
+            reference="salvucci2000",
+        ),
+        _record(
+            "saccade_amplitude_deg",
+            "도약 진폭",
+            "ivt",
+            "degree",
+            "화면 폭(mm)·시청거리(mm)·해상도로 추정한 px/deg를 사용합니다. 실제 시선–화면 거리가 설정과 다르면 각도도 비례해 달라집니다.",
+            formula="‖centroid(first 3 samples) − centroid(last 3 samples)‖ / px_per_deg",
+            reference="salvucci2000",
+        ),
+        _record(
+            "saccade_velocity_deg_s",
+            "도약 속도",
+            "ivt",
+            "degree/s",
+            "샘플 간 이동거리를 Δt로 나눈 값입니다. 샘플링 주기가 낮으면 짧은 도약의 최고 속도를 과소평가합니다.",
+            formula="mean / max(‖Δp‖ / Δt) / px_per_deg",
+            reference="salvucci2000",
+        ),
+        _record(
+            "px_per_deg",
+            "화소–시각도 환산",
+            "ivt",
+            "px/degree",
+            "기본값 1920 px · 530 mm · 650 mm는 가정치입니다. 알려진 화면 크기와 시청거리를 설정에 넣어야 각도 지표를 신뢰할 수 있습니다.",
+            formula="screen_width_px / (2·atan(screen_width_mm / 2 / viewing_distance_mm) · 180/π)",
+            reference="duchowski2017",
+        ),
+        _record(
+            "ivt_agreement",
+            "내보내기 이벤트 일치율",
+            "ivt",
+            "0–1",
+            "파일의 Eye movement type과 GAZERA 자체 분류가 같은 샘플의 비율입니다. 어느 쪽이 옳다는 뜻이 아니며, 불일치는 임계값·최소시간 설정 차이를 보여 줍니다.",
+            formula="일치 샘플 / 비교 가능한 샘플",
+            reference="salvucci2000",
+        ),
+        # ---------------------------------------------------------------- aoi
+        _record(
+            "aoi_dwell_ms",
+            "AOI 체류시간",
+            "aoi",
+            "ms",
+            "응시 구간의 중심점이 AOI 사각형에 들어간 시간의 합입니다. AOI가 겹치면 한 응시가 둘 이상 영역에 계수되어 합이 100%를 넘을 수 있습니다.",
+            formula="Σ fixation.duration_ms where centroid ∈ AOI",
+            reference="holmqvist2011",
+        ),
+        _record(
+            "aoi_dwell_ratio",
+            "AOI 체류 비율",
+            "aoi",
+            "0–1",
+            "recording의 전체 응시시간 대비 비율이며, 자극 노출시간 대비가 아닙니다. AOI 밖 응시가 많으면 모든 비율이 작아집니다.",
+            formula="AOI dwell_ms / Σ fixation.duration_ms (recording)",
+            reference="holmqvist2011",
+        ),
+        _record(
+            "aoi_visits",
+            "AOI 방문 횟수",
+            "aoi",
+            "count",
+            "중심점이 AOI에 들어간 응시의 수입니다. 샘플 기반 계산에서는 최소 방문시간(기본 40 ms)을 넘는 연속 구간만 한 번으로 셉니다.",
+            formula="count(fixations whose centroid ∈ AOI)",
+            reference="holmqvist2011",
+        ),
+        _record(
+            "ttff_ms",
+            "최초 응시까지 시간 (TTFF)",
+            "aoi",
+            "ms",
+            "recording의 첫 샘플 시각 기준입니다. 자극 제시 시점이 recording 시작과 다르면 stimulus offset으로 맞춰야 합니다.",
+            formula="min(fixation.start_ms ∈ AOI) − recording start_ms",
+            reference="holmqvist2011",
+        ),
+        # --------------------------------------------------------- transition
+        _record(
+            "aoi_transition_count",
+            "AOI 전이 횟수",
+            "transition",
+            "count",
+            "연속한 두 응시가 서로 다른 AOI에 있을 때만 셉니다. AOI 밖 응시는 전이를 끊으며, 자기 전이(A→A)는 세지 않습니다.",
+            formula="count(consecutive fixations i, i+1 with AOI[i] ≠ AOI[i+1], both inside AOIs)",
+            reference="krejtz2014",
+        ),
+        _record(
+            "transition_probability",
+            "AOI 전이확률",
+            "transition",
+            "0–1",
+            "행(from AOI)의 전이 수로 나눈 값입니다. 전이가 5회 미만인 행은 0이나 1로 과장되므로 탐색적으로만 읽습니다.",
+            formula="P(i→j) = n(i→j) / Σ_j n(i→j)",
+            reference="krejtz2014",
+        ),
+        _record(
+            "stationary_entropy_bits",
+            "정지 시선 엔트로피",
+            "transition",
+            "bits",
+            "AOI 구성(개수·크기)에 의존합니다. AOI 집합이 다른 분석과 값을 직접 비교하지 않습니다. 방문한 AOI가 하나뿐이면 0입니다.",
+            formula="H_s = −Σ π_i log2 π_i, π_i = AOI i 응시 수 / AOI 안 응시 수",
+            reference="krejtz2014",
+        ),
+        _record(
+            "transition_entropy_bits",
+            "전이 시선 엔트로피",
+            "transition",
+            "bits",
+            "전이 수가 적으면 과소평가됩니다. 정규화 값은 정의된 AOI 수 k로 나눈 참고치이며(k ≤ 1이면 0), 서로 다른 AOI 설계의 비교에는 이 값을 씁니다.",
+            formula="H_t = Σ π_i · (−Σ_j p_ij log2 p_ij)",
+            reference="krejtz2014",
+        ),
+        # --------------------------------------------------------- statistics
+        _record(
+            "shapiro_wilk",
+            "정규성 검정 (Shapiro–Wilk)",
+            "statistics",
+            "W, p",
+            "n ≥ 3에서만 계산합니다. n < 8이면 검정력이 낮아 정규로 판정하지 않는 보수적 규칙을 씁니다. 따라서 작은 표본은 자동으로 순위 검정으로 갑니다.",
+            formula="scipy.stats.shapiro(values)",
+            reference="shapiro1965",
+        ),
+        _record(
+            "welch_t",
+            "Welch 독립표본 t-test",
+            "statistics",
+            "t, df, p",
+            "서로 다른 참가자의 두 조건에 씁니다. 같은 참가자의 반복 측정이면 대응표본 t 또는 Wilcoxon을 쓰세요. 등분산을 가정하지 않습니다.",
+            formula="t = (x̄a − x̄b) / √(s²a/na + s²b/nb)",
+            reference="welch1947",
+        ),
+        _record(
+            "paired_t",
+            "대응표본 t-test",
+            "statistics",
+            "t, df = n−1",
+            "같은 참가자가 두 조건에 모두 있어 짝이 완성될 때만 계산합니다. 짝이 3개 미만이면 실행하지 않습니다.",
+            formula="t = mean(d) / (SD(d)/√n), d = a − b",
+            reference="student1908",
+        ),
+        _record(
+            "mann_whitney",
+            "Mann–Whitney U",
+            "statistics",
+            "U, p",
+            "독립표본의 순위 검정입니다. 정규성 가정이 서지 않을 때 쓰지만, 분포 모양이 다르면 '중앙값 차이'로 곧바로 읽지 마세요.",
+            formula="two-sided U with tie correction",
+            reference="mann1947",
+        ),
+        _record(
+            "wilcoxon",
+            "Wilcoxon 부호순위 검정",
+            "statistics",
+            "W, p",
+            "대응표본의 순위 검정입니다. 차이가 모두 0이면 p = 1로 보고하며, 0 차이는 순위에서 제외합니다.",
+            formula="two-sided signed-rank W (zero differences dropped)",
+            reference="wilcoxon1945",
+        ),
+        _record(
+            "cohens_d",
+            "효과크기 (Cohen's d)",
+            "statistics",
+            "SD units",
+            "0.2 / 0.5 / 0.8은 관례적 해석일 뿐 분야·설계에 따라 다릅니다. 표본이 작으면 d 자체가 크게 흔들립니다.",
+            formula="d = (x̄a − x̄b) / s_pooled, s_pooled = √(((na−1)s²a + (nb−1)s²b)/(na+nb−2))",
+            reference="cohen1988",
+        ),
+        _record(
+            "cohens_dz",
+            "대응 효과크기 (Cohen's dz)",
+            "statistics",
+            "SD units",
+            "대응 차이의 표준편차로 나눈 값입니다. 독립표본 d와 같은 축으로 비교하지 않습니다.",
+            formula="d_z = mean(a − b) / SD(a − b)",
+            reference="cohen1988",
+        ),
+        _record(
+            "rank_biserial",
+            "순위-이분 상관 (rank-biserial r)",
+            "statistics",
+            "−1…1",
+            "Mann–Whitney U에서 유도한 효과크기입니다. 부호는 방향, 크기는 순위 분포의 분리 정도를 나타냅니다.",
+            formula="r = 2U/(na·nb) − 1",
+            reference="cureton1956",
+        ),
+        _record(
+            "holm_bonferroni",
+            "Holm–Bonferroni 보정",
+            "statistics",
+            "adjusted p",
+            "여러 지표를 동시에 검정할 때 1종 오류를 줄이는 보정입니다. 보정 후 p를 '진짜 p'로 읽지 말고, 사전에 정한 α와 비교하세요.",
+            formula="p_adj(i) = min(1, max_{j≤i} (m−j+1)·p_(j)), p_(1) ≤ … ≤ p_(m)",
+            reference="holm1979",
+        ),
+        _record(
+            "p_value",
+            "p-value와 유의수준",
+            "statistics",
+            "p",
+            "p는 귀무가설 아래에서 관측만큼 극단적인 값이 나올 확률입니다. 효과의 크기·재현성을 말하지 않습니다. 표본이 작은 비교의 p는 탐색적으로만 읽습니다.",
+            kind="exploratory",
+            formula="α = 0.05 (사전 지정), Holm 보정 병행",
+            reference="cohen1988",
+        ),
+    ]
+)
+
+
+def definition(key: str) -> Optional[Dict[str, Any]]:
+    """One metric record (a copy), or ``None``."""
+    record = METHODOLOGY.get(key)
+    return dict(record) if record else None
+
+
+def definitions(groups: Optional[Iterable[str]] = None) -> List[Dict[str, Any]]:
+    """All metric records in declaration order, optionally for some groups."""
+    wanted = set(groups) if groups else None
+    return [dict(rec) for rec in METHODOLOGY.values() if not wanted or rec["group"] in wanted]
+
+
+def format_reference(key: Optional[str]) -> Optional[str]:
+    """'Citation. doi:…' for a reference key."""
+    if not key:
+        return None
+    ref = REFERENCES.get(key)
+    if not ref:
+        return None
+    text = ref["citation"]
+    if ref.get("doi"):
+        text = f"{text} doi:{ref['doi']}"
+    return text
+
+
+def records_for_table() -> List[Dict[str, Any]]:
+    """Flat rows for the Excel ``Methodology`` sheet and the Markdown table."""
+    rows: List[Dict[str, Any]] = []
+    for rec in definitions():
+        rows.append(
+            {
+                "id": rec["key"],
+                "group": rec["group"],
+                "group_label": rec["group_label"],
+                "metric": rec["label"],
+                "unit": rec["unit"],
+                "boundary": rec["kind"],
+                "formula": rec["formula"],
+                "notes": rec["note"],
+                "boundary_text": rec["boundary"],
+                "reference": format_reference(rec["reference"]),
+            }
+        )
+    return rows
+
+
+def methodology_bundle(version: str = SCHEMA_VERSION) -> Dict[str, Any]:
+    """The JSON ``methodology`` block: boundaries, references, definitions."""
+    return {
+        "schema_version": version,
+        "license": "MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University",
+        "affiliation": (
+            "GAZERA is an independent open-source project. It is not affiliated with, "
+            "endorsed by, or sponsored by Tobii AB."
+        ),
+        "boundaries": BOUNDARIES,
+        "groups": GROUPS,
+        "references": REFERENCES,
+        "definitions": definitions(),
+    }
+
+
+__all__ = [
+    "BOUNDARIES",
+    "GROUPS",
+    "METHODOLOGY",
+    "REFERENCES",
+    "SCHEMA_VERSION",
+    "definition",
+    "definitions",
+    "format_reference",
+    "methodology_bundle",
+    "records_for_table",
+]

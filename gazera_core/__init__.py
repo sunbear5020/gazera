@@ -10,8 +10,17 @@ eye-tracking software.  No vendor SDK, DLL or binary format is used.
 
 from __future__ import annotations
 
+from . import provenance
 from .cleaner import CleaningAction, QualityReport, clean_gaze, quality_report, sample_rate_hz
-from .exporter import export_csv, export_excel, export_json, to_jsonable
+from .exporter import (
+    export_csv,
+    export_excel,
+    export_json,
+    export_markdown,
+    markdown_report,
+    methodology_frame,
+    to_jsonable,
+)
 from .ivt import IVTConfig, IVTResult, classify_ivt, compare_with_export_events, estimate_px_per_deg
 from .loader import (
     CANONICAL_FIELDS,
@@ -24,13 +33,18 @@ from .loader import (
 from .metrics import (
     AOI,
     DEFAULT_DVS,
+    TransitionAnalysis,
     aoi_metrics,
+    aoi_transition_analysis,
     condition_summary,
     default_aois,
+    fixation_aoi_sequence,
     fixation_summary,
+    gaze_entropy,
     normalise_aois,
     saccade_summary,
     subject_metrics,
+    transition_matrix,
 )
 from .pipeline import AnalysisConfig, AnalysisResult, analyze, analyze_file
 from .stats import (
@@ -53,7 +67,7 @@ from .stimulus import (
 )
 from .synthetic import CONDITIONS, SyntheticConfig, generate_dataset, generate_rows, write_dataset
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __license__ = "MIT"
 
 from . import cli  # noqa: E402  (CLI entry: python -m gazera_core)
@@ -74,10 +88,12 @@ __all__ = [
     "RGBFilterReport",
     "Stimulus",
     "SyntheticConfig",
+    "TransitionAnalysis",
     "analyze",
     "analyze_comparisons",
     "analyze_file",
     "aoi_metrics",
+    "aoi_transition_analysis",
     "apply_rgb_exclusion",
     "classify_ivt",
     "clean_gaze",
@@ -93,14 +109,20 @@ __all__ = [
     "export_csv",
     "export_excel",
     "export_json",
+    "export_markdown",
     "find_aoi_columns",
+    "fixation_aoi_sequence",
+    "gaze_entropy",
     "fixation_summary",
     "generate_dataset",
     "generate_rows",
     "holm_correction",
     "load_gaze",
     "load_gaze_bytes",
+    "markdown_report",
+    "methodology_frame",
     "normalise_aois",
+    "provenance",
     "normality_table",
     "open_stimulus",
     "parse_color",
@@ -110,6 +132,7 @@ __all__ = [
     "sample_rate_hz",
     "subject_metrics",
     "to_jsonable",
+    "transition_matrix",
     "write_dataset",
     "__version__",
 ]

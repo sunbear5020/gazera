@@ -1,21 +1,35 @@
-"""Export analysis results as Excel (multi-sheet), CSV and JSON.
+"""Export analysis results as Excel (multi-sheet), CSV, JSON and Markdown.
 
 Excel is the format most researchers hand to co-authors; JSON is what the local
-API and the web workbench speak.  Both are produced from the same tidy tables so
-the numbers always agree.
+API and the web workbench speak; Markdown is the same result in a form that
+survives a chat message, a pull request or a preprint appendix.  All are produced
+from the same tidy tables so the numbers always agree, and every one of them
+carries the provenance block that says what each number is and where it stops.
 """
 
 from __future__ import annotations
 
 import json
 import math
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 
-__all__ = ["export_excel", "export_csv", "export_json", "to_jsonable", "safe_sheet_name"]
+from . import provenance
+
+__all__ = [
+    "export_excel",
+    "export_csv",
+    "export_json",
+    "export_markdown",
+    "markdown_report",
+    "methodology_frame",
+    "to_jsonable",
+    "safe_sheet_name",
+]
 
 
 def to_jsonable(value: Any) -> Any:
@@ -41,6 +55,308 @@ def to_jsonable(value: Any) -> Any:
     if isinstance(value, (pd.Timestamp,)):
         return value.isoformat()
     return value
+
+
+def methodology_frame() -> pd.DataFrame:
+    """The provenance records as a flat DataFrame for the Excel sheet."""
+    return pd.DataFrame(provenance.records_for_table())
+
+
+def _md_cell(value: Any, digits: int = 2) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return "—"
+        return f"{value:.{digits}f}"
+    text = str(value)
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+def _md_table(df: pd.DataFrame, columns: Sequence[str] | None = None, digits: int = 2) -> str:
+    if df is None or df.empty:
+        return "_(해당 없음)_"
+    cols = [c for c in (columns or list(df.columns)) if c in df.columns]
+    if not cols:
+        return "_(해당 없음)_"
+    lines = ["| " + " | ".join(str(c) for c in cols) + " |", "| " + " | ".join("---" for _ in cols) + " |"]
+    for record in df[cols].itertuples(index=False):
+        lines.append("| " + " | ".join(_md_cell(v, digits) for v in record) + " |")
+    return "\n".join(lines)
+
+
+def markdown_report(
+    result: Any,
+    *,
+    title: str | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    version: str = provenance.SCHEMA_VERSION,
+) -> str:
+    """Render an AnalysisResult as a self-contained Korean Markdown report.
+
+    ``result`` is duck-typed (an ``AnalysisResult`` or any object with the same
+    attributes), so this module does not import the pipeline and stays free of
+    circular imports.
+    """
+    summary = result.summary() if callable(getattr(result, "summary", None)) else {}
+    quality = result.quality.to_dict()
+    config = result.config.to_dict() if hasattr(result.config, "to_dict") else dict(result.config)
+    source = (getattr(result.data, "meta", {}) or {}).get("filename") or "(이름 없음)"
+    generated = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    lines: list[str] = []
+    lines.append(f"# {title or 'GAZERA 분석 보고서'} — {source}")
+    lines.append("")
+    lines.append(f"**FEI · HEL Lab, 경상국립대학교** · v{version} (schema_version {version})  ")
+    lines.append(f"생성: {generated} · MIT License · 100% 로컬 처리")
+    lines.append("")
+    lines.append(
+        "> 연구용 분석 보고서입니다. 실측(measured) · 파생(derived) · 탐색(exploratory) 지표를 구분해 "
+        "표시하며, 어떤 값도 임상 진단이 아닙니다. GAZERA는 Tobii AB와 제휴·후원·보증 관계가 없는 독립 프로젝트입니다."
+    )
+    lines.append("")
+
+    # 1. data and settings -------------------------------------------------
+    lines.append("## 1. 데이터와 설정")
+    lines.append("")
+    lines.append("| 항목 | 값 |")
+    lines.append("| --- | --- |")
+    rows = [
+        ("원본 파일", source),
+        ("행 수", f"{summary.get('rows', 0):,}"),
+        ("recording 수", summary.get("recordings")),
+        ("참가자", ", ".join(summary.get("subjects") or []) or "—"),
+        ("조건", ", ".join(summary.get("conditions") or []) or "—"),
+        ("I-VT 임계값", f"{config.get('ivt', {}).get('velocity_threshold_deg_s')} °/s"),
+        ("최소 응시시간", f"{config.get('ivt', {}).get('min_fixation_ms')} ms"),
+        ("px/deg", summary.get("px_per_deg")),
+        ("AOI", ", ".join(a.get("name", "") for a in (config.get("aois") or [])) or "기본 3분할"),
+    ]
+    if summary.get("rgb_filter"):
+        rgb = summary["rgb_filter"]
+        rows.append(("RGB 제외", f"{rgb.get('excluded_samples'):,} 샘플 ({rgb.get('excluded_ratio', 0) * 100:.2f}%) · 허용 오차 {rgb.get('tolerance')}"))
+    for key, value in rows:
+        lines.append(f"| {key} | {_md_cell(value)} |")
+    if metadata:
+        lines.append("")
+        for key, value in metadata.items():
+            lines.append(f"- **{key}**: {value}")
+    lines.append("")
+
+    # 2. quality -----------------------------------------------------------
+    lines.append("## 2. 데이터 품질")
+    lines.append("")
+    lines.append("| 지표 | 값 | 경계 |")
+    lines.append("| --- | --- | --- |")
+    quality_rows = [
+        ("총 행수", f"{quality.get('rows', 0):,}", "measured"),
+        ("recording", quality.get("recordings"), "measured"),
+        ("유효 시선 비율", f"{quality.get('valid_ratio', 0) * 100:.2f}%", "derived"),
+        ("결측 좌표 비율", f"{quality.get('missing_gaze_ratio', 0) * 100:.2f}%", "derived"),
+        ("추정 샘플링", f"{quality.get('sample_rate_hz')} Hz", "derived"),
+        ("화면 밖 좌표", f"{quality.get('out_of_screen_ratio', 0) * 100:.2f}%", "derived"),
+        ("시간 역전 · 중복 타임스탬프", f"{quality.get('non_monotonic_timestamps', 0)} · {quality.get('duplicate_timestamps', 0)}", "measured"),
+    ]
+    for key, value, kind in quality_rows:
+        lines.append(f"| {key} | {_md_cell(value)} | {kind} |")
+    lines.append("")
+    if summary.get("warnings"):
+        lines.append("**경고**")
+        lines.append("")
+        for warning in summary["warnings"]:
+            lines.append(f"- {warning}")
+        lines.append("")
+
+    # 3. fixation / saccade ------------------------------------------------
+    lines.append("## 3. 응시·도약 요약 (pooled)")
+    lines.append("")
+    lines.append("| 지표 | 값 | 단위 | 경계 |")
+    lines.append("| --- | --- | --- | --- |")
+    fix = summary.get("fixation", {})
+    sac = summary.get("saccade", {})
+    summary_rows = [
+        ("응시 횟수", fix.get("fixation_count"), "count", "derived"),
+        ("응시 총시간", fix.get("fixation_total_ms"), "ms", "derived"),
+        ("평균 응시시간", fix.get("fixation_mean_ms"), "ms", "derived"),
+        ("중앙 응시시간", fix.get("fixation_median_ms"), "ms", "derived"),
+        ("초당 응시", fix.get("fixation_rate_per_s"), "1/s", "derived"),
+        ("도약 횟수", sac.get("saccade_count"), "count", "derived"),
+        ("도약 평균 진폭", sac.get("saccade_amplitude_mean_deg"), "degree", "derived"),
+        ("도약 평균 피크속도", sac.get("saccade_peak_velocity_mean_deg_s"), "degree/s", "derived"),
+    ]
+    for key, value, unit, kind in summary_rows:
+        lines.append(f"| {key} | {_md_cell(value)} | {unit} | {kind} |")
+    lines.append("")
+
+    # 4. AOI ---------------------------------------------------------------
+    lines.append("## 4. AOI 지표 (조건 평균)")
+    lines.append("")
+    aoi_table = getattr(result, "aoi_table", None)
+    if aoi_table is not None and not aoi_table.empty:
+        grouped = (
+            aoi_table.groupby(["condition", "aoi"], dropna=False, sort=True)[
+                ["dwell_ms", "dwell_ratio", "visits", "ttff_ms"]
+            ]
+            .mean()
+            .reset_index()
+        )
+        grouped["dwell_ratio"] = grouped["dwell_ratio"] * 100
+        grouped = grouped.rename(
+            columns={
+                "condition": "조건",
+                "aoi": "AOI",
+                "dwell_ms": "체류(ms)",
+                "dwell_ratio": "체류 비율(%)",
+                "visits": "방문",
+                "ttff_ms": "TTFF(ms)",
+            }
+        )
+        lines.append(_md_table(grouped, digits=2))
+        lines.append("")
+        lines.append("체류시간은 응시 중심이 AOI 안에 든 시간의 합, 비율은 recording 전체 응시시간 대비입니다. TTFF는 recording 시작 기준입니다.")
+    else:
+        lines.append("_(AOI 지표 없음)_")
+    lines.append("")
+
+    # 5. transitions and entropy ------------------------------------------
+    lines.append("## 5. AOI 전이와 시선 엔트로피")
+    lines.append("")
+    transitions = getattr(result, "transitions", None)
+    if transitions is not None and getattr(transitions, "aois", None):
+        names = list(transitions.aois)
+        pooled = transitions.pooled
+        lines.append(
+            f"- AOI 안 응시 **{pooled.get('n_fixations', 0):,}** · 전이 **{pooled.get('n_transitions', 0):,}** · 방문 AOI **{pooled.get('visited_aois', 0)}/{len(names)}**"
+        )
+        lines.append(
+            f"- 정지 엔트로피 **{_md_cell(pooled.get('stationary_entropy_bits'))} bits** · 전이 엔트로피 **{_md_cell(pooled.get('transition_entropy_bits'))} bits** "
+            f"(정규화 {_md_cell(pooled.get('stationary_entropy_normalized'))} · {_md_cell(pooled.get('transition_entropy_normalized'))})"
+        )
+        lines.append("")
+        matrix = transitions.probabilities.copy()
+        matrix.index = [f"{name} →" for name in names]
+        matrix.index.name = "from \\ to"
+        lines.append(_md_table(matrix.reset_index(), digits=3))
+        lines.append("")
+        lines.append("행(from)에서 열(to)로의 전이확률입니다. 자기 전이와 AOI 밖 응시는 세지 않습니다.")
+        lines.append("")
+        by_cond = getattr(transitions, "by_condition", None)
+        if by_cond is not None and not by_cond.empty:
+            summary_rows = (
+                by_cond.groupby("condition", dropna=False, sort=True)[
+                    ["n_transitions", "stationary_entropy_bits", "transition_entropy_bits", "transition_entropy_normalized"]
+                ]
+                .first()
+                .reset_index()
+                .rename(
+                    columns={
+                        "condition": "조건",
+                        "n_transitions": "전이 수",
+                        "stationary_entropy_bits": "정지 엔트로피(bits)",
+                        "transition_entropy_bits": "전이 엔트로피(bits)",
+                        "transition_entropy_normalized": "전이 정규화",
+                    }
+                )
+            )
+            lines.append(_md_table(summary_rows, digits=3))
+        lines.append("")
+        lines.append(
+            "전이는 연속한 두 응시가 서로 다른 AOI에 있을 때만 셉니다. 기록 사이의 경계는 전이로 세지 않으며, "
+            "AOI 구성이 다른 분석과 엔트로피를 직접 비교하지 않습니다(Krejtz et al., 2014)."
+        )
+    else:
+        lines.append("_(AOI 전이 없음)_")
+    lines.append("")
+
+    # 6. comparisons -------------------------------------------------------
+    lines.append("## 6. 조건 간 비교")
+    lines.append("")
+    comparisons = getattr(result, "comparisons", None)
+    if comparisons is not None and not comparisons.empty:
+        columns = [
+            c
+            for c in (
+                "metric",
+                "test",
+                "n_a",
+                "n_b",
+                "mean_a",
+                "mean_b",
+                "mean_diff",
+                "statistic",
+                "p",
+                "p_adjusted",
+                "effect_size",
+                "effect_size_name",
+                "significant_adjusted",
+            )
+            if c in comparisons
+        ]
+        lines.append(_md_table(comparisons, columns, digits=3))
+        lines.append("")
+        lines.append(
+            "정규성(Shapiro–Wilk) 판정에 따라 Welch t / Mann–Whitney, 대응 설계에는 paired t / Wilcoxon을 씁니다. "
+            "`p_adjusted`는 지표 전체에 대한 Holm–Bonferroni 보정값입니다. 효과크기는 보정 대상이 아니며, "
+            "작은 표본의 p는 탐색적으로만 읽습니다."
+        )
+    else:
+        lines.append("_(비교 가능한 조건이 없습니다)_")
+    lines.append("")
+
+    # 7. methodology -------------------------------------------------------
+    lines.append("## 7. 지표 정의 · 근거 · 경계")
+    lines.append("")
+    lines.append("| 구분 | 지표 | 단위 | 수식 | 참고문헌 | 경계 |")
+    lines.append("| --- | --- | --- | --- | --- | --- |")
+    for rec in provenance.definitions():
+        lines.append(
+            "| "
+            + " | ".join(
+                [
+                    f"{rec['kind']}",
+                    _md_cell(rec["label"]),
+                    _md_cell(rec["unit"]),
+                    _md_cell(rec["formula"]),
+                    _md_cell(provenance.format_reference(rec["reference"])),
+                    _md_cell(rec["boundary"]),
+                ]
+            )
+            + " |"
+        )
+    lines.append("")
+    lines.append("**경계 정의**")
+    lines.append("")
+    for key, item in provenance.BOUNDARIES.items():
+        lines.append(f"- **{item['label']}** — {item['text']}")
+    lines.append("")
+
+    # 8. notices -----------------------------------------------------------
+    lines.append("## 8. 고지와 인용")
+    lines.append("")
+    lines.append("- 데이터: 데모·테스트 자료는 100% 합성이며 실제 피험자 정보가 없습니다. 사용자가 불러온 파일은 로컬에서만 처리됩니다.")
+    lines.append("- 라이선스: MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University.")
+    lines.append("- GAZERA는 Tobii AB와 제휴·후원·보증 관계가 없는 독립 오픈소스 프로젝트입니다. 모든 제품명·상표는 각 소유자에게 있습니다.")
+    lines.append("")
+    lines.append(
+        f"> FEI · HEL Lab (2026). GAZERA: Intelligent Eye-Tracking Data Analytics (Version {version}) [Computer software]. "
+        "Gyeongsang National University. MIT License."
+    )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def export_markdown(
+    path: str | Path,
+    result: Any,
+    *,
+    title: str | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    version: str = provenance.SCHEMA_VERSION,
+) -> Path:
+    """Write the Markdown analysis report and return its path."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(markdown_report(result, title=title, metadata=metadata, version=version), encoding="utf-8")
+    return path
 
 
 def safe_sheet_name(name: str) -> str:

@@ -13,13 +13,16 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from . import provenance
 from .cleaner import QualityReport, clean_gaze, quality_report
 from .ivt import IVTConfig, IVTResult, classify_ivt
 from .loader import GazeData, load_gaze
 from .metrics import (
     AOI,
     DEFAULT_DVS,
+    TransitionAnalysis,
     aoi_metrics,
+    aoi_transition_analysis,
     condition_summary,
     default_aois,
     fixation_summary,
@@ -88,6 +91,7 @@ class AnalysisResult:
     cleaning_actions: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     rgb_filter: RGBFilterReport | None = None
+    transitions: TransitionAnalysis | None = None
 
     # -- convenience -------------------------------------------------------
     @property
@@ -112,6 +116,17 @@ class AnalysisResult:
             "mapping": self.data.mapping,
             **(
                 {
+                    "transitions": {
+                        key: (round(value, 6) if isinstance(value, float) else value)
+                        for key, value in self.transitions.pooled.items()
+                        if key not in {"counts", "fixations", "pi"}
+                    }
+                }
+                if self.transitions is not None
+                else {}
+            ),
+            **(
+                {
                     "rgb_filter": {
                         "excluded_samples": self.rgb_filter.excluded_samples,
                         "excluded_ratio": round(self.rgb_filter.excluded_ratio, 6),
@@ -127,8 +142,10 @@ class AnalysisResult:
     def to_dict(self, *, include_segments: bool = False) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "schema": "gazera.result.v1",
+            "schema_version": provenance.SCHEMA_VERSION,
             "summary": self.summary(),
             "config": self.config.to_dict(),
+            "methodology": provenance.methodology_bundle(),
             "quality": self.quality.to_dict(),
             "ivt": {
                 "px_per_deg": round(self.ivt.px_per_deg, 3),
@@ -143,6 +160,7 @@ class AnalysisResult:
             "fixation_by_condition": _records(self.fixation_by_condition),
             "saccade_by_condition": _records(self.saccade_by_condition),
             "comparisons": _records(self.comparisons),
+            "transitions": self.transitions.to_dict() if self.transitions is not None else None,
             "cleaning_actions": self.cleaning_actions,
             "rgb_filter": self.rgb_filter.to_dict() if self.rgb_filter is not None else None,
             "notices": {
@@ -178,6 +196,19 @@ class AnalysisResult:
             "Fixation by condition": self.fixation_by_condition,
             "Saccade by condition": self.saccade_by_condition,
             **({"RGB filter": _rgb_sheet(self.rgb_filter)} if self.rgb_filter is not None else {}),
+            **(self._transition_sheets() if self.transitions is not None else {}),
+            "Methodology": pd.DataFrame(provenance.records_for_table()),
+        }
+
+    def _transition_sheets(self) -> dict[str, pd.DataFrame]:
+        assert self.transitions is not None
+        pooled = self.transitions.probabilities.copy()
+        pooled.index.name = "aoi_from"
+        pooled = pooled.reset_index()
+        return {
+            "AOI transitions": self.transitions.by_condition,
+            "AOI transition pooled": pooled,
+            "AOI entropy": self.transitions.by_recording,
         }
 
 
@@ -277,6 +308,7 @@ def analyze(data: GazeData, config: AnalysisConfig | None = None) -> AnalysisRes
     dvs += [c for c in subjects.columns if c.startswith("aoi_") and c.endswith("_dwell_ratio") and c not in dvs]
     comparisons = analyze_comparisons(subjects, dvs, group=config.group, paired=config.paired)
     fix_cond, sac_cond = _per_condition_segments(ivt.segments)
+    transitions = aoi_transition_analysis(ivt.segments, aois, screen=(width, height))
 
     warnings = list(quality.warnings)
     if rgb_filter is not None:
@@ -310,6 +342,7 @@ def analyze(data: GazeData, config: AnalysisConfig | None = None) -> AnalysisRes
         cleaning_actions=actions,
         warnings=warnings,
         rgb_filter=rgb_filter,
+        transitions=transitions,
     )
 
 

@@ -16,12 +16,17 @@ import pandas as pd
 __all__ = [
     "AOI",
     "DEFAULT_DVS",
+    "TransitionAnalysis",
     "aoi_metrics",
+    "aoi_transition_analysis",
     "condition_summary",
+    "fixation_aoi_sequence",
     "fixation_summary",
+    "gaze_entropy",
     "normalise_aois",
     "saccade_summary",
     "subject_metrics",
+    "transition_matrix",
 ]
 
 #: Dependent variables reported per recording and compared across conditions.
@@ -33,7 +38,12 @@ DEFAULT_DVS: tuple[str, ...] = (
     "saccade_count",
     "saccade_amplitude_mean_deg",
     "saccade_peak_velocity_mean_deg_s",
+    "aoi_stationary_entropy_bits",
+    "aoi_transition_entropy_bits",
 )
+
+#: Columns that identify one recording (same convention as the pipeline).
+_GROUP_COLUMNS: tuple[str, ...] = ("subject", "trial", "condition")
 
 
 @dataclass
@@ -91,6 +101,338 @@ def _recording_key(frame: pd.DataFrame) -> pd.Series | None:
     if not cols:
         return None
     return frame[cols].astype(str).agg(" | ".join, axis=1)
+
+
+def _group_columns(frame: pd.DataFrame | None) -> list[str]:
+    if frame is None:
+        return []
+    return [c for c in _GROUP_COLUMNS if c in frame and frame[c].notna().any()]
+
+
+def _aoi_for_point(aois: Sequence[AOI], x: float, y: float, width: float, height: float) -> str | None:
+    for aoi in aois:
+        if aoi.x * width <= x <= (aoi.x + aoi.w) * width and aoi.y * height <= y <= (aoi.y + aoi.h) * height:
+            return aoi.name
+    return None
+
+
+def fixation_aoi_sequence(
+    segments: pd.DataFrame,
+    aois: Sequence[AOI | Mapping[str, Any]],
+    *,
+    screen: tuple[float, float] | None = None,
+) -> pd.DataFrame:
+    """Ordered fixation -> AOI labels for every recording.
+
+    One row per fixation segment (saccades are left out), with ``aoi`` set to the
+    first AOI whose rectangle contains the fixation centroid, or ``None`` when
+    the fixation fell outside every AOI.  The order is the segment start time.
+    """
+    columns = list(_GROUP_COLUMNS) + ["order", "aoi", "start_ms", "duration_ms"]
+    if segments is None or segments.empty or not aois:
+        return pd.DataFrame(columns=columns)
+    width, height = screen or (np.nan, np.nan)
+    if not width or not height or np.isnan(width) or np.isnan(height):
+        raise ValueError("Screen size is required for AOI transitions; pass screen=(width, height).")
+    aoi_list = normalise_aois(aois, (float(width), float(height)))
+    fix = segments[segments["type"] == "fixation"] if "type" in segments else segments
+    if fix.empty:
+        return pd.DataFrame(columns=columns)
+
+    rows: list[dict[str, Any]] = []
+    group_cols = _group_columns(fix)
+    groups = fix.groupby(group_cols, dropna=False, sort=False) if group_cols else [((), fix)]
+    for key, sub in groups:
+        if not isinstance(key, tuple):
+            key = (key,)
+        meta = {col: (None if pd.isna(v) else v) for col, v in zip(group_cols, key)}
+        ordered = sub.sort_values("start_ms") if "start_ms" in sub else sub
+        for order, (_, seg) in enumerate(ordered.iterrows()):
+            label = _aoi_for_point(
+                aoi_list, float(seg["center_x"]), float(seg["center_y"]), float(width), float(height)
+            )
+            rows.append(
+                {
+                    **meta,
+                    "order": order,
+                    "aoi": label,
+                    "start_ms": float(seg.get("start_ms", np.nan)),
+                    "duration_ms": float(seg.get("duration_ms", 0.0)),
+                }
+            )
+    return pd.DataFrame(rows, columns=columns)
+
+
+def _entropy_from_labels(labels: Sequence[str | None], names: Sequence[str]) -> dict[str, Any]:
+    """Transition counts and gaze entropy for one ordered label sequence."""
+    n = len(names)
+    index = {name: i for i, name in enumerate(names)}
+    counts = np.zeros((n, n), dtype=float)
+    if n:
+        # Only adjacent fixations that are both inside AOIs make a transition;
+        # a fixation outside every AOI breaks the chain, and A->A is not a switch.
+        for a, b in zip(labels, list(labels)[1:]):
+            if a is None or b is None or a == b:
+                continue
+            if a in index and b in index:
+                counts[index[a], index[b]] += 1
+    labeled = [label for label in labels if label is not None and label in index]
+    visits = np.zeros(n, dtype=float)
+    for label in labeled:
+        visits[index[label]] += 1
+    total = float(visits.sum())
+    pi = visits / total if total > 0 else np.zeros(n, dtype=float)
+
+    nonzero = pi[pi > 0]
+    stationary = float(-(nonzero * np.log2(nonzero)).sum()) if len(nonzero) else 0.0
+
+    row_sums = counts.sum(axis=1)
+    row_entropy = np.zeros(n, dtype=float)
+    for i in range(n):
+        if row_sums[i] > 0:
+            p = counts[i][counts[i] > 0] / row_sums[i]
+            row_entropy[i] = float(-(p * np.log2(p)).sum())
+    transition = float((pi * row_entropy).sum())
+
+    norm = math.log2(n) if n > 1 else 0.0
+    return {
+        "counts": counts,
+        "fixations": visits,
+        "pi": pi,
+        "n_fixations": int(len(labeled)),
+        "n_transitions": int(counts.sum()),
+        "visited_aois": int((visits > 0).sum()),
+        "stationary_entropy_bits": stationary,
+        "transition_entropy_bits": transition,
+        "stationary_entropy_normalized": stationary / norm if norm else 0.0,
+        "transition_entropy_normalized": transition / norm if norm else 0.0,
+    }
+
+
+def _aggregate_labels(label_lists: Sequence[Sequence[str | None]], names: Sequence[str]) -> dict[str, Any]:
+    """Pool several recordings without counting transitions across their edges."""
+    n = len(names)
+    counts = np.zeros((n, n), dtype=float)
+    visits = np.zeros(n, dtype=float)
+    index = {name: i for i, name in enumerate(names)}
+    fixations = transitions = 0
+    for labels in label_lists:
+        stats = _entropy_from_labels(labels, names)
+        counts += stats["counts"]
+        visits += stats["fixations"]
+        fixations += stats["n_fixations"]
+        transitions += stats["n_transitions"]
+    pi = visits / visits.sum() if visits.sum() > 0 else np.zeros(n, dtype=float)
+    nonzero = pi[pi > 0]
+    stationary = float(-(nonzero * np.log2(nonzero)).sum()) if len(nonzero) else 0.0
+    row_sums = counts.sum(axis=1)
+    row_entropy = np.zeros(n, dtype=float)
+    for i in range(n):
+        if row_sums[i] > 0:
+            p = counts[i][counts[i] > 0] / row_sums[i]
+            row_entropy[i] = float(-(p * np.log2(p)).sum())
+    transition = float((pi * row_entropy).sum())
+    norm = math.log2(n) if n > 1 else 0.0
+    return {
+        "counts": counts,
+        "fixations": visits,
+        "pi": pi,
+        "n_fixations": int(fixations),
+        "n_transitions": int(transitions),
+        "visited_aois": int((visits > 0).sum()),
+        "stationary_entropy_bits": stationary,
+        "transition_entropy_bits": transition,
+        "stationary_entropy_normalized": stationary / norm if norm else 0.0,
+        "transition_entropy_normalized": transition / norm if norm else 0.0,
+    }
+
+
+def transition_matrix(
+    sequence: pd.DataFrame | Sequence[str | None],
+    aoi_names: Sequence[str],
+) -> pd.DataFrame:
+    """AOI-to-AOI transition counts (rows = from, columns = to).
+
+    ``sequence`` is either the table returned by :func:`fixation_aoi_sequence`
+    (all recordings pooled without cross-recording edges) or one ordered list of
+    AOI labels.  Self-transitions and fixations outside every AOI are not counted.
+    """
+    names = list(aoi_names)
+    if isinstance(sequence, pd.DataFrame):
+        label_lists = _label_lists(sequence)
+        stats = _aggregate_labels(label_lists, names)
+    else:
+        stats = _entropy_from_labels(list(sequence), names)
+    return pd.DataFrame(stats["counts"], index=pd.Index(names, name="aoi_from"), columns=list(names))
+
+
+def gaze_entropy(
+    sequence: pd.DataFrame | Sequence[str | None],
+    aoi_names: Sequence[str],
+) -> dict[str, Any]:
+    """Stationary and transition gaze entropy (Krejtz et al., 2014).
+
+    ``H_s = −Σ π_i log2 π_i`` over the share of fixations per AOI, and
+    ``H_t = Σ π_i · (−Σ_j p_ij log2 p_ij)`` over the AOI transition matrix.
+    Both are reported in bits and normalised by ``log2(k)`` (k = number of
+    defined AOIs); normalised values are 0 when k ≤ 1.
+    """
+    names = list(aoi_names)
+    if isinstance(sequence, pd.DataFrame):
+        label_lists = _label_lists(sequence)
+        stats = _aggregate_labels(label_lists, names)
+    else:
+        stats = _entropy_from_labels(list(sequence), names)
+    return {
+        key: stats[key]
+        for key in (
+            "n_fixations",
+            "n_transitions",
+            "visited_aois",
+            "stationary_entropy_bits",
+            "transition_entropy_bits",
+            "stationary_entropy_normalized",
+            "transition_entropy_normalized",
+        )
+    }
+
+
+def _label_lists(sequence: pd.DataFrame) -> list[list[str | None]]:
+    group_cols = _group_columns(sequence)
+    if sequence is None or sequence.empty:
+        return []
+    out: list[list[str | None]] = []
+    if group_cols:
+        for _, sub in sequence.groupby(group_cols, dropna=False, sort=False):
+            ordered = sub.sort_values("order") if "order" in sub else sub
+            out.append([None if pd.isna(v) else str(v) for v in ordered["aoi"]])
+    else:
+        ordered = sequence.sort_values("order") if "order" in sequence else sequence
+        out.append([None if pd.isna(v) else str(v) for v in ordered["aoi"]])
+    return out
+
+
+@dataclass
+class TransitionAnalysis:
+    """AOI transition matrices and gaze entropy for one analysis run."""
+
+    aois: list[str]
+    counts: pd.DataFrame
+    probabilities: pd.DataFrame
+    by_condition: pd.DataFrame
+    by_recording: pd.DataFrame
+    pooled: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "aois": self.aois,
+            "counts": [[None if pd.isna(v) else int(v) for v in row] for row in self.counts.to_numpy()],
+            "probabilities": [
+                [None if pd.isna(v) else round(float(v), 6) for v in row] for row in self.probabilities.to_numpy()
+            ],
+            "by_condition": _records(self.by_condition),
+            "by_recording": _records(self.by_recording),
+            "pooled": {
+                k: (round(v, 6) if isinstance(v, float) else v)
+                for k, v in self.pooled.items()
+                if k not in {"counts", "fixations", "pi"}
+            },
+            "note": (
+                "Transitions are counted only between consecutive fixations that are both inside an AOI "
+                "and differ; recordings are pooled without counting edges between them. "
+                "Stationary entropy uses the AOI share of fixations, transition entropy the AOI "
+                "transition matrix weighted by that share (Krejtz et al., 2014)."
+            ),
+        }
+
+
+def aoi_transition_analysis(
+    segments: pd.DataFrame,
+    aois: Sequence[AOI | Mapping[str, Any]],
+    *,
+    screen: tuple[float, float] | None = None,
+) -> TransitionAnalysis:
+    """Transition matrix, per-condition summary and gaze entropy."""
+    aoi_list = normalise_aois(aois, screen)
+    names = [a.name for a in aoi_list]
+    sequence = fixation_aoi_sequence(segments, aoi_list, screen=screen)
+    label_lists = _label_lists(sequence)
+    pooled = _aggregate_labels(label_lists, names)
+
+    counts = pd.DataFrame(pooled["counts"], index=pd.Index(names, name="aoi_from"), columns=list(names))
+    row_sums = counts.sum(axis=1)
+    probabilities = counts.div(row_sums.replace(0, np.nan), axis=0).fillna(0.0)
+
+    # per recording
+    rec_rows: list[dict[str, Any]] = []
+    group_cols = _group_columns(sequence)
+    if not sequence.empty:
+        groups = sequence.groupby(group_cols, dropna=False, sort=False) if group_cols else [((), sequence)]
+        for key, sub in groups:
+            if not isinstance(key, tuple):
+                key = (key,)
+            meta = {col: (None if pd.isna(v) else v) for col, v in zip(group_cols, key)}
+            ordered = sub.sort_values("order")
+            stats = _entropy_from_labels([None if pd.isna(v) else str(v) for v in ordered["aoi"]], names)
+            rec_rows.append(
+                {
+                    **meta,
+                    "recordings": 1,
+                    **{k: v for k, v in stats.items() if k not in {"counts", "fixations", "pi"}},
+                    "stationary_entropy_bits": round(stats["stationary_entropy_bits"], 4),
+                    "transition_entropy_bits": round(stats["transition_entropy_bits"], 4),
+                    "stationary_entropy_normalized": round(stats["stationary_entropy_normalized"], 4),
+                    "transition_entropy_normalized": round(stats["transition_entropy_normalized"], 4),
+                }
+            )
+    by_recording = pd.DataFrame(rec_rows)
+
+    # per condition (pooled inside each condition, still no cross-recording edges)
+    cond_rows: list[dict[str, Any]] = []
+    if not sequence.empty and "condition" in sequence and sequence["condition"].notna().any():
+        for cond, sub in sequence.groupby("condition", dropna=False, sort=True):
+            stats = _aggregate_labels(_label_lists(sub), names)
+            cond_rows.append(_condition_rows(cond, stats, names))
+    elif not sequence.empty:
+        cond_rows.append(_condition_rows("all", pooled, names))
+    by_condition = pd.DataFrame([row for rows in cond_rows for row in rows])
+
+    return TransitionAnalysis(
+        aois=names,
+        counts=counts,
+        probabilities=probabilities,
+        by_condition=by_condition,
+        by_recording=by_recording,
+        pooled=pooled,
+    )
+
+
+def _condition_rows(condition: Any, stats: dict[str, Any], names: Sequence[str]) -> list[dict[str, Any]]:
+    counts = stats["counts"]
+    row_sums = counts.sum(axis=1)
+    rows: list[dict[str, Any]] = []
+    for i, a in enumerate(names):
+        for j, b in enumerate(names):
+            rows.append(
+                {
+                    "condition": None if pd.isna(condition) else str(condition),
+                    "aoi_from": a,
+                    "aoi_to": b,
+                    "count": int(counts[i, j]),
+                    "probability": round(float(counts[i, j] / row_sums[i]), 6) if row_sums[i] > 0 else 0.0,
+                    "n_transitions": int(stats["n_transitions"]),
+                    "stationary_entropy_bits": round(stats["stationary_entropy_bits"], 4),
+                    "transition_entropy_bits": round(stats["transition_entropy_bits"], 4),
+                    "transition_entropy_normalized": round(stats["transition_entropy_normalized"], 4),
+                }
+            )
+    return rows
+
+
+def _records(df: pd.DataFrame) -> list[dict[str, Any]]:
+    if df is None or df.empty:
+        return []
+    return df.replace({np.nan: None}).to_dict(orient="records")
 
 
 def fixation_summary(segments: pd.DataFrame) -> dict[str, Any]:
@@ -292,6 +634,17 @@ def subject_metrics(
                 row[f"aoi_{key_name}_dwell_ratio"] = float(aoi_row["dwell_ratio"])
                 row[f"aoi_{key_name}_visits"] = int(aoi_row["visits"])
                 row[f"aoi_{key_name}_ttff_ms"] = float(aoi_row["ttff_ms"]) if aoi_row["ttff_ms"] == aoi_row["ttff_ms"] else None
+            if width and height and not np.isnan(width) and not np.isnan(height):
+                aoi_list = normalise_aois(aois, (float(width), float(height)))
+                fix_seg = seg[seg["type"] == "fixation"].sort_values("start_ms") if seg is not None and not seg.empty else None
+                labels = [
+                    _aoi_for_point(aoi_list, float(r.center_x), float(r.center_y), float(width), float(height))
+                    for r in (fix_seg.itertuples() if fix_seg is not None else [])
+                ]
+                entropy = _entropy_from_labels(labels, [a.name for a in aoi_list])
+                row["aoi_transition_count"] = entropy["n_transitions"]
+                row["aoi_stationary_entropy_bits"] = round(entropy["stationary_entropy_bits"], 4)
+                row["aoi_transition_entropy_bits"] = round(entropy["transition_entropy_bits"], 4)
         rows.append(row)
 
     out = pd.DataFrame(rows)
