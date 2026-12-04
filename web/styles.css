@@ -939,3 +939,7 @@ table.data.mini td { padding: 5px 7px; }
 @media (max-width: 620px) {
   .bin-chart .legend { font-size: 10.5px; gap: 8px; }
 }
+
+/* v0.3: keep the section badge on one line beside a long heading */
+.section-head .count { white-space: nowrap; flex: 0 0 auto; }
+.section-head h2 { flex: 0 1 auto; }
