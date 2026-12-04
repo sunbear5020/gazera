@@ -73,5 +73,5 @@ stays usable without it. Install it only if your workflow already uses it.
 If GAZERA contributes to a publication, please cite the software:
 
 > FEI · HEL Lab (2026). GAZERA: Intelligent Eye-Tracking Data Analytics
-> (Version 0.2.0) [Computer software]. Gyeongsang National University.
+> (Version 0.3.0) [Computer software]. Gyeongsang National University.
 > MIT License.

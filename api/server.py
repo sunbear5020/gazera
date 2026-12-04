@@ -86,6 +86,11 @@ def _config_from_payload(config_payload: str | None) -> AnalysisConfig:
         rgb_tolerance=float(raw.get("rgb_tolerance", 15.0)),
         stimulus_offset_ms=float(raw.get("stimulus_offset_ms", 0.0)),
         rgb_frame_bucket_ms=float(raw.get("rgb_frame_bucket_ms", 200.0)),
+        time_bins=int(raw.get("time_bins", 5)),
+        bin_edges_ms=raw.get("bin_edges_ms"),
+        pupil_baseline_ms=(
+            None if raw.get("pupil_baseline_ms", 500.0) is None else float(raw.get("pupil_baseline_ms", 500.0))
+        ),
     )
 
 
@@ -134,7 +139,21 @@ def health() -> dict[str, Any]:
         "name": "GAZERA Core",
         "version": APP_VERSION,
         "license": "MIT",
-        "features": ["ivt", "aoi", "aoi_transitions", "gaze_entropy", "statistics", "rgb_exclusion", "markdown_report"],
+        "features": [
+            "ivt",
+            "aoi",
+            "aoi_transitions",
+            "gaze_entropy",
+            "coefficient_k",
+            "time_bins",
+            "pupil_baseline",
+            "bcea",
+            "nni",
+            "scanpath_similarity",
+            "statistics",
+            "rgb_exclusion",
+            "markdown_report",
+        ],
         "notices": NOTICE,
     }
 
@@ -225,5 +244,10 @@ def root() -> dict[str, Any]:
             "config": ["exclude_rgb", "rgb_tolerance", "stimulus_offset_ms", "rgb_frame_bucket_ms"],
             "stimuli": ".png .jpg .jpeg .bmp .gif .webp | .mp4 .mov .avi .webm .mkv",
         },
+        "timeseries": {
+            "result_keys": ["timeseries", "timeseries.k", "timeseries.bins", "timeseries.trend"],
+            "config": ["time_bins", "bin_edges_ms", "pupil_baseline_ms"],
+        },
+        "spatial": {"result_keys": ["spatial.bcea", "spatial.nni", "spatial.scanpath_similarity"]},
         "notices": NOTICE,
     }

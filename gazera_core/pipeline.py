@@ -31,6 +31,8 @@ from .metrics import (
 )
 from .stats import analyze_comparisons
 from .stimulus import RGBFilterReport, apply_rgb_exclusion, parse_colors
+from .scanpath import SpatialScanpath, spatial_scanpath_analysis
+from .timeseries import TimeBinAnalysis, time_bin_analysis
 
 __all__ = ["AnalysisConfig", "AnalysisResult", "analyze", "analyze_file"]
 
@@ -57,6 +59,12 @@ class AnalysisConfig:
     rgb_tolerance: float = 15.0
     stimulus_offset_ms: float = 0.0
     rgb_frame_bucket_ms: float = 200.0
+    #: Number of equal time bins when ``bin_edges_ms`` is not given.
+    time_bins: int = 5
+    #: Explicit time-bin edges in ms from the recording start (e.g. [0, 2000, 5000, 10000]).
+    bin_edges_ms: Sequence[float] | None = None
+    #: Pupil baseline window in ms; ``None`` uses the first time bin.
+    pupil_baseline_ms: float | None = 500.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -73,6 +81,9 @@ class AnalysisConfig:
             "rgb_tolerance": self.rgb_tolerance,
             "stimulus_offset_ms": self.stimulus_offset_ms,
             "rgb_frame_bucket_ms": self.rgb_frame_bucket_ms,
+            "time_bins": self.time_bins,
+            "bin_edges_ms": list(self.bin_edges_ms) if self.bin_edges_ms else None,
+            "pupil_baseline_ms": self.pupil_baseline_ms,
         }
 
 
@@ -92,6 +103,8 @@ class AnalysisResult:
     warnings: list[str] = field(default_factory=list)
     rgb_filter: RGBFilterReport | None = None
     transitions: TransitionAnalysis | None = None
+    timeseries: TimeBinAnalysis | None = None
+    spatial: SpatialScanpath | None = None
 
     # -- convenience -------------------------------------------------------
     @property
@@ -123,6 +136,30 @@ class AnalysisResult:
                     }
                 }
                 if self.transitions is not None
+                else {}
+            ),
+            **(
+                {
+                    "timeseries": {
+                        "mean_k": _round(self.timeseries.k.get("mean_k")),
+                        "focal_ratio": _round(self.timeseries.k.get("focal_ratio")),
+                        "ambient_ratio": _round(self.timeseries.k.get("ambient_ratio")),
+                        "label": self.timeseries.k.get("label"),
+                        "bin_edges_ms": [round(float(e), 1) for e in self.timeseries.edges],
+                    }
+                }
+                if self.timeseries is not None
+                else {}
+            ),
+            **(
+                {
+                    "spatial": {
+                        "bcea": _records(self.spatial.bcea_by_condition),
+                        "nni": _records(self.spatial.nni_by_condition),
+                        "scanpath_similarity": _records(self.spatial.similarity),
+                    }
+                }
+                if self.spatial is not None
                 else {}
             ),
             **(
@@ -161,6 +198,8 @@ class AnalysisResult:
             "saccade_by_condition": _records(self.saccade_by_condition),
             "comparisons": _records(self.comparisons),
             "transitions": self.transitions.to_dict() if self.transitions is not None else None,
+            "timeseries": self.timeseries.to_dict() if self.timeseries is not None else None,
+            "spatial": self.spatial.to_dict() if self.spatial is not None else None,
             "cleaning_actions": self.cleaning_actions,
             "rgb_filter": self.rgb_filter.to_dict() if self.rgb_filter is not None else None,
             "notices": {
@@ -197,7 +236,26 @@ class AnalysisResult:
             "Saccade by condition": self.saccade_by_condition,
             **({"RGB filter": _rgb_sheet(self.rgb_filter)} if self.rgb_filter is not None else {}),
             **(self._transition_sheets() if self.transitions is not None else {}),
+            **(self._timeseries_sheets() if self.timeseries is not None else {}),
+            **(self._spatial_sheets() if self.spatial is not None else {}),
             "Methodology": pd.DataFrame(provenance.records_for_table()),
+        }
+
+    def _timeseries_sheets(self) -> dict[str, pd.DataFrame]:
+        assert self.timeseries is not None
+        return {
+            "TimeBins": self.timeseries.bins,
+            "TimeBins by recording": self.timeseries.per_recording,
+            "Coefficient K": pd.DataFrame(self.timeseries.k.get("by_recording") or []),
+        }
+
+    def _spatial_sheets(self) -> dict[str, pd.DataFrame]:
+        assert self.spatial is not None
+        return {
+            "SpatialScanpath": self.spatial.bcea_by_condition,
+            "BCEA by recording": self.spatial.bcea_by_recording,
+            "NNI by recording": self.spatial.nni_by_recording,
+            "Scanpath similarity": self.spatial.similarity,
         }
 
     def _transition_sheets(self) -> dict[str, pd.DataFrame]:
@@ -309,6 +367,21 @@ def analyze(data: GazeData, config: AnalysisConfig | None = None) -> AnalysisRes
     comparisons = analyze_comparisons(subjects, dvs, group=config.group, paired=config.paired)
     fix_cond, sac_cond = _per_condition_segments(ivt.segments)
     transitions = aoi_transition_analysis(ivt.segments, aois, screen=(width, height))
+    timeseries = time_bin_analysis(
+        ivt.segments,
+        frame=frame,
+        aois=aois,
+        screen=(width, height) if width and height else None,
+        bin_edges_ms=config.bin_edges_ms,
+        n_bins=config.time_bins,
+        baseline_ms=config.pupil_baseline_ms,
+    )
+    spatial = spatial_scanpath_analysis(
+        ivt.segments,
+        aois,
+        screen=(float(width), float(height)),
+        px_per_deg=ivt.px_per_deg,
+    )
 
     warnings = list(quality.warnings)
     if rgb_filter is not None:
@@ -343,6 +416,8 @@ def analyze(data: GazeData, config: AnalysisConfig | None = None) -> AnalysisRes
         warnings=warnings,
         rgb_filter=rgb_filter,
         transitions=transitions,
+        timeseries=timeseries,
+        spatial=spatial,
     )
 
 

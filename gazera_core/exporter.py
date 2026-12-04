@@ -73,6 +73,12 @@ def _md_cell(value: Any, digits: int = 2) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _pct(value: Any, digits: int = 1) -> str:
+    if value is None or (isinstance(value, float) and (math.isnan(value) or math.isinf(value))):
+        return "—"
+    return f"{float(value) * 100:.{digits}f}%"
+
+
 def _md_table(df: pd.DataFrame, columns: Sequence[str] | None = None, digits: int = 2) -> str:
     if df is None or df.empty:
         return "_(해당 없음)_"
@@ -267,8 +273,148 @@ def markdown_report(
         lines.append("_(AOI 전이 없음)_")
     lines.append("")
 
-    # 6. comparisons -------------------------------------------------------
-    lines.append("## 6. 조건 간 비교")
+    # 6. time series ---------------------------------------------------------
+    lines.append("## 6. 시계열 역학 (K-계수 · 시간창)")
+    lines.append("")
+    timeseries = getattr(result, "timeseries", None)
+    if timeseries is not None:
+        k = timeseries.k
+        lines.append(
+            f"- 고정–도약 쌍 **{k.get('n_pairs', 0):,}** (K 정의 **{k.get('n_defined', 0):,}**) · "
+            f"Focal 비율 **{_pct(k.get('focal_ratio'))}** · Ambient 비율 **{_pct(k.get('ambient_ratio'))}** · 판정 **{k.get('label')}**"
+        )
+        lines.append(
+            "- 시간창: "
+            + " · ".join(
+                f"{_md_cell(float(a) / 1000, 1)}–{_md_cell(float(b) / 1000, 1)} s"
+                for a, b in zip(timeseries.edges, list(timeseries.edges)[1:])
+            )
+        )
+        lines.append("")
+        if timeseries.bins is not None and not timeseries.bins.empty:
+            table = timeseries.bins.copy()
+            table["window_s"] = [
+                f"{float(a) / 1000:.1f}–{float(b) / 1000:.1f}" for a, b in zip(table["bin_start_ms"], table["bin_end_ms"])
+            ]
+            for col in [c for c in table.columns if c.startswith("aoi_") and c.endswith("_dwell_ratio")]:
+                table[col] = table[col] * 100
+            rename = {
+                "condition": "조건",
+                "window_s": "구간(s)",
+                "n_recordings": "recording",
+                "fixation_count": "응시 수",
+                "fixation_mean_ms": "응시(ms)",
+                "saccade_amplitude_mean_deg": "도약 진폭(°)",
+                "k_mean": "K 평균",
+                "focal_ratio": "Focal 비율",
+                "pupil_delta_mm": "Δpupil(mm)",
+            }
+            table = table.rename(columns=rename)
+            for col in [c for c in table.columns if c.startswith("aoi_")]:
+                table = table.rename(columns={col: col.replace("aoi_", "").replace("_dwell_ratio", " 체류(%)")})
+            wanted = [
+                c
+                for c in [
+                    "조건",
+                    "구간(s)",
+                    "recording",
+                    "응시 수",
+                    "응시(ms)",
+                    "도약 진폭(°)",
+                    "K 평균",
+                    "Focal 비율",
+                    "Δpupil(mm)",
+                ]
+                + [c for c in table.columns if c.endswith("체류(%)")]
+                if c in table.columns
+            ]
+            lines.append(_md_table(table, wanted, digits=2))
+            lines.append("")
+        if timeseries.trend:
+            trend = pd.DataFrame(timeseries.trend)
+            trend = trend.rename(
+                columns={
+                    "condition": "조건",
+                    "first_bin_focal_ratio": "첫 구간 Focal",
+                    "last_bin_focal_ratio": "마지막 구간 Focal",
+                    "delta": "변화",
+                    "slope_per_s": "기울기(/s)",
+                }
+            )
+            lines.append(_md_table(trend, digits=3))
+            lines.append("")
+        lines.append(
+            "K = z(응시 지속시간) − z(직후 도약 진폭), z는 recording 내 표준점수입니다(Krejtz et al., 2016). "
+            "K > 0은 Focal, K < 0은 Ambient로 읽습니다. 한 recording 전체의 평균 K는 z-score 합이 0이라 "
+            "구조적으로 0에 가까우므로, Focal 비율과 시간창별 추이를 신호로 읽으세요. Δpupil은 기준선 "
+            "(첫 500 ms 또는 첫 구간) 평균 대비 구간 평균 동공 지름 변화입니다."
+        )
+    else:
+        lines.append("_(시계열 분석 없음)_")
+    lines.append("")
+
+    # 7. spatial and scanpath ----------------------------------------------
+    lines.append("## 7. 공간 분산 · 스캔패스 (BCEA · NNI · 유사도)")
+    lines.append("")
+    spatial = getattr(result, "spatial", None)
+    if spatial is not None:
+        if spatial.bcea_by_condition is not None and not spatial.bcea_by_condition.empty:
+            lines.append("**BCEA — 시선 분산 타원 면적**")
+            lines.append("")
+            bcea = spatial.bcea_by_condition.rename(
+                columns={
+                    "condition": "조건",
+                    "n_recordings": "recording",
+                    "bcea_68_px2": "BCEA 68% (px²)",
+                    "bcea_95_px2": "BCEA 95% (px²)",
+                    "bcea_68_deg2": "BCEA 68% (deg²)",
+                    "bcea_95_deg2": "BCEA 95% (deg²)",
+                }
+            )
+            lines.append(_md_table(bcea, digits=2))
+            lines.append("")
+        if spatial.nni_by_condition is not None and not spatial.nni_by_condition.empty:
+            lines.append("**NNI — 최근접 이웃 비율**")
+            lines.append("")
+            nni = spatial.nni_by_condition.rename(
+                columns={
+                    "condition": "조건",
+                    "n_recordings": "recording",
+                    "nni": "NNI",
+                    "nni_edge_corrected": "NNI(보정)",
+                    "mean_nn_px": "관측 이웃(px)",
+                    "expected_nn_px": "기대 이웃(px)",
+                }
+            )
+            lines.append(_md_table(nni, digits=3))
+            lines.append("")
+        if spatial.similarity is not None and not spatial.similarity.empty:
+            lines.append("**스캔패스 문자열 유사도 — 조건 내 recording 쌍 평균**")
+            lines.append("")
+            sim = spatial.similarity.rename(
+                columns={
+                    "condition": "조건",
+                    "n_recordings": "recording",
+                    "n_pairs": "쌍",
+                    "mean_similarity_collapsed": "유사도(축약)",
+                    "sd_similarity_collapsed": "SD",
+                    "mean_similarity_uncollapsed": "유사도(비축약)",
+                }
+            )
+            lines.append(_md_table(sim, digits=3))
+            lines.append("")
+        lines.append(
+            "BCEA = 2πkσxσy√(1−ρ²), k = −ln(1−P), P = 0.68 · 0.95 (Steinman, 1965; Timberlake et al., 2005). "
+            "NNI는 화면 전체를 기준 영역으로 한 Clark–Evans 비율이며 1보다 작으면 군집이고, 테두리 보정값을 "
+            "함께 보고합니다(Clark & Evans, 1954; Di Nocera et al., 2007). 스캔패스 유사도는 AOI 방문 문자열의 "
+            "정규화 편집거리(1 − d / max len)이며, 응시가 적으면 우연 일치가 커져 탐색적으로만 읽습니다(Cristino et al., 2010)."
+        )
+    else:
+        lines.append("_(공간 분석 없음)_")
+    lines.append("")
+
+    # 8. comparisons -------------------------------------------------------
+    lines.append("## 8. 조건 간 비교")
     lines.append("")
     comparisons = getattr(result, "comparisons", None)
     if comparisons is not None and not comparisons.empty:
@@ -302,8 +448,8 @@ def markdown_report(
         lines.append("_(비교 가능한 조건이 없습니다)_")
     lines.append("")
 
-    # 7. methodology -------------------------------------------------------
-    lines.append("## 7. 지표 정의 · 근거 · 경계")
+    # 9. methodology -------------------------------------------------------
+    lines.append("## 9. 지표 정의 · 근거 · 경계")
     lines.append("")
     lines.append("| 구분 | 지표 | 단위 | 수식 | 참고문헌 | 경계 |")
     lines.append("| --- | --- | --- | --- | --- | --- |")
@@ -329,8 +475,8 @@ def markdown_report(
         lines.append(f"- **{item['label']}** — {item['text']}")
     lines.append("")
 
-    # 8. notices -----------------------------------------------------------
-    lines.append("## 8. 고지와 인용")
+    # 10. notices ----------------------------------------------------------
+    lines.append("## 10. 고지와 인용")
     lines.append("")
     lines.append("- 데이터: 데모·테스트 자료는 100% 합성이며 실제 피험자 정보가 없습니다. 사용자가 불러온 파일은 로컬에서만 처리됩니다.")
     lines.append("- 라이선스: MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University.")

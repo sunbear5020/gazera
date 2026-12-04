@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gazera"
-version = "0.2.0"
+version = "0.3.0"
 description = "GAZERA Core — clean-room, vendor-neutral eye-tracking data analytics (MIT)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "FEI · HEL Lab, Gyeongsang National University" }]
-keywords = ["eye-tracking", "gaze", "fixation", "saccade", "AOI", "research", "open-source"]
+keywords = ["eye-tracking", "gaze", "fixation", "saccade", "AOI", "BCEA", "scanpath", "research", "open-source"]
 classifiers = [
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
@@ -43,4 +43,5 @@ packages = ["gazera_core", "api"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+python_files = ["test_*.py", "web_smoke.py"]
 addopts = "-q"

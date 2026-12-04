@@ -9,7 +9,7 @@ Clean-room, vendor-neutral, **MIT-licensed** research software by
 - Web workbench (browser only, no install): <https://sunbear5020.github.io/gazera/>
 - Workbench source in this repository: [`web/`](web/) — the same files the live site serves
 - Python engine: this repository / this folder (`deploy/gazera/`)
-- Version: **0.2.0 (GAZERA Core)**
+- Version: **0.3.0 (GAZERA Core)**
 
 > GAZERA is an independent open-source project developed by FEI · HEL Lab
 > (Gyeongsang National University) under the MIT License. It is not affiliated
@@ -25,10 +25,26 @@ Clean-room, vendor-neutral, **MIT-licensed** research software by
 GAZERA는 **시선추적 장비에서 내보낸 표준 구분자 텍스트(CSV/TSV)를 읽어** 데이터
 품질을 점검하고, 응시(Fixation)·도약(Saccade)·관심영역(AOI) 지표를 산출하고,
 조건 간 통계 비교와 Excel·JSON·Markdown 보고서까지 만들어 주는 연구용
-소프트웨어입니다. v0.2.0은 여기에 **AOI 전이행렬·시선 엔트로피**(Krejtz et al.,
-2014)와 **지표 정의·근거·경계(Methodology & Boundaries)**를 더했습니다.
+소프트웨어입니다. v0.2.0은 **AOI 전이행렬·시선 엔트로피**(Krejtz et al.,
+2014)와 **지표 정의·근거·경계(Methodology & Boundaries)**를 더했고, v0.3.0은
+**시계열 역학(Ambient vs Focal K-계수, 시간창 분석)**과 **공간 분산·스캔패스
+(BCEA · NNI · 스캔패스 문자열 유사도)**를 더했습니다.
 측정·장비 제어 프로그램이 아니라, **이미 측정된 자료를 연구 목적에 맞게 다시
 분석하는 엔진**입니다.
+
+### v0.3.0에서 달라진 것
+
+| 항목 | 내용 |
+| --- | --- |
+| K-계수 | `K_i = z(d_i) − z(a_i+1)` — recording 내 표준점수 차이로 Ambient(K<0)/Focal(K>0) 구분, Focal 비율과 시간창별 추이 |
+| 시간창 분석 | 0–2 s·2–5 s·5–10 s 또는 균등 N구간별 응시 지속시간·도약 진폭·K·기준선 보정 동공 변화(`Δpupil_mm`)·AOI 체류 비율 |
+| BCEA | 시선 분산 타원 면적 68%(1σ)·95%(2σ), `px²`·`deg²` — Steinman 1965 · Timberlake et al. 2005 |
+| NNI | 최근접 이웃 비율(Clark–Evans)과 테두리 보정값, 군집/무작위/균등 판정 |
+| 스캔패스 유사도 | AOI 방문 문자열의 정규화 편집거리(축약·비축약), 조건 내 피험자 간 일치도 |
+| 내보내기 | Excel `TimeBins`·`TimeBins by recording`·`Coefficient K`·`SpatialScanpath`·`BCEA by recording`·`NNI by recording`·`Scanpath similarity` 시트, JSON `schema_version 0.3.0`, Markdown 보고서 6·7장 |
+| 보고서 | Markdown 분석 보고서(`export_markdown`), JSON `schema_version 0.3.0`, Excel `Methodology` 시트 |
+| 재현성 출처 | `gazera_core/provenance.py` — 모든 지표·통계의 수식·단위·참고문헌(DOI)·경계(`measured`/`derived`/`exploratory`) |
+| 웹 워크벤치 | v0.3 UI — 시계열 역학·공간/스캔패스 패널, 지표 정의·참고문헌 현행화 |
 
 ### v0.2.0에서 달라진 것
 
@@ -113,9 +129,11 @@ CSV/TSV ──▶ loader ──▶ cleaner ──▶ ivt ──▶ metrics ─�
 | `gazera_core/cleaner.py` | 행수·유효 시선 비율·추정 Hz·결측률·타임스탬프 단조성·화면 밖 좌표 품질 보고, 짧은 결측 보간 |
 | `gazera_core/ivt.py` | 원시 좌표만 있을 때 I-VT로 Fixation/Saccade 자체 분류 (화면 기하 기반 px/deg 추정) |
 | `gazera_core/metrics.py` | 응시 횟수·총/평균/중앙 시간, 도약 빈도·진폭·속도, AOI 체류시간·방문횟수·TTFF, AOI 전이행렬·정지/전이 엔트로피 |
+| `gazera_core/timeseries.py` | K-계수(Ambient/Focal), 시간창(Time-Bin)별 응시·도약·K·Δpupil·AOI 체류 추이, Focal 비율 트렌드 |
+| `gazera_core/scanpath.py` | BCEA(68%/95%, px²/deg²), NNI(Clark–Evans, 테두리 보정), 스캔패스 문자열 편집 유사도·피험자 간 일치도 |
 | `gazera_core/stats.py` | 기술통계, 정규성(Shapiro-Wilk) 후 t-test/Mann-Whitney/Wilcoxon/ANOVA/Kruskal-Wallis, 효과크기, Holm 보정 |
 | `gazera_core/provenance.py` | 지표·통계의 수식·단위·참고문헌(DOI)·경계(`measured`/`derived`/`exploratory`) |
-| `gazera_core/exporter.py` | Excel 다중 시트(+`Methodology`), CSV(UTF-8 BOM), JSON(`schema_version 0.2.0`), Markdown 보고서 |
+| `gazera_core/exporter.py` | Excel 다중 시트(+`Methodology`), CSV(UTF-8 BOM), JSON(`schema_version 0.3.0`), Markdown 보고서 |
 | `gazera_core/synthetic.py` | 100 % 합성 시선 데이터 생성기 (도시숲 vs 도심 가로, 정답 라벨 포함) |
 | `gazera_core/stimulus.py` | 자극 이미지(정지)·동영상의 RGB 제외 필터 — 좌표별 픽셀 색을 읽어 특정 색 위의 시선을 제외 |
 | `gazera_core/pipeline.py` | 위 전 과정을 하나로 묶는 `analyze()` / `analyze_file()` |
@@ -221,10 +239,12 @@ print(result.rgb_filter.to_dict())   # 제외 건수·비율·색상별 집계·
 
 - `results/<파일명>_gazera.xlsx` — README, Summary, Quality, Quality by recording,
   Participants, Conditions, Statistics, AOI, AOI transitions, AOI transition pooled,
-  AOI entropy, Fixation by condition, Saccade by condition, **Methodology**
+  AOI entropy, **TimeBins**, **TimeBins by recording**, **Coefficient K**,
+  **SpatialScanpath**, **BCEA by recording**, **NNI by recording**,
+  **Scanpath similarity**, Fixation by condition, Saccade by condition, **Methodology**
   (+ 자극 RGB 제외를 쓰면 `RGB filter` 시트)
 - `results/<파일명>_gazera.json` — 전체 보고서 (웹/API와 동일 스키마 `gazera.result.v1` +
-  `schema_version: "0.2.0"` + `methodology` 블록)
+  `schema_version: "0.3.0"` + `methodology` 블록)
 - `results/<파일명>_gazera.md` — **Markdown 분석 보고서** (데이터·설정, 품질, 응시·도약,
   AOI, 전이·엔트로피, 조건 비교, 지표 정의·근거·경계, 고지). `--no-markdown`으로 생략.
 - `results/*.csv` — 시트별 CSV
@@ -252,10 +272,50 @@ print(result.transitions.by_condition)    # 조건별 전이·엔트로피 요�
 - 경계: AOI 구성(개수·크기)이 다르면 엔트로피를 직접 비교하지 않습니다. 전이가
   5회 미만인 조건의 값은 탐색적으로만 읽습니다.
 
+### 시계열 역학과 스캔패스 (v0.3.0)
+
+**K-계수 — Ambient vs Focal.** 각 응시의 지속시간 `d_i`와 직후 도약의 진폭
+`a_{i+1}`을 recording 안에서 표준화해 `K_i = z(d_i) − z(a_{i+1)}`을 냅니다.
+`K > 0`은 긴 응시 뒤 짧은 도약(Focal), `K < 0`은 짧은 응시 뒤 긴 도약(Ambient)입니다.
+
+```python
+from gazera_core import analyze, time_bin_analysis
+
+result = analyze(data)
+print(result.timeseries.k["focal_ratio"], result.timeseries.k["label"])
+print(result.timeseries.bins)    # 조건 × 시간창별 응시·도약·K·Δpupil·AOI 체류
+print(result.timeseries.trend)   # 첫 구간 → 마지막 구간 Focal 비율 변화
+```
+
+- 기본 시간창은 가장 긴 recording을 5등분하며, `AnalysisConfig(bin_edges_ms=[0, 2000, 5000, 10000])`
+  처럼 절대 구간을 지정할 수 있습니다. CLI는 `--bin-edges 0 2000 5000 10000`.
+- 동공 변화는 구간 평균에서 기준선(기본 첫 500 ms) 평균을 뺀 `Δpupil_mm`입니다.
+- **경계**: 한 recording 전체의 평균 K는 z-score 두 벌의 합이 각각 0이라 구조적으로
+  0에 가까워집니다. 따라서 평균 K가 아니라 **Focal 비율과 시간창별 추이**를 신호로
+  읽습니다. 고정–도약 쌍이 3개 미만이거나 분산이 0이면 `NaN`입니다.
+
+**BCEA · NNI · 스캔패스 유사도.**
+
+```python
+from gazera_core import bcea, nearest_neighbor_index, scanpath_similarity
+
+print(result.spatial.bcea_by_condition)    # 조건별 68%/95% 타원 면적(px², deg²)
+print(result.spatial.nni_by_condition)     # 조건별 최근접 이웃 비율(보정값 병기)
+print(result.spatial.similarity)           # 조건 내 피험자 간 스캔패스 일치도
+```
+
+- `BCEA = 2πkσxσy√(1−ρ²)`, `k = −ln(1−P)`, `P = 0.68 · 0.95` (Steinman, 1965; Timberlake et al., 2005).
+- `NNI = d̄_obs / d̄_exp`, `d̄_exp = 0.5√(A/n)` — 1보다 작으면 군집, 1보다 크면 균등
+  (Clark & Evans, 1954; Di Nocera et al., 2007). 화면 전체를 기준 영역으로 하므로
+  기준 영역이 다르면 값을 직접 비교하지 않습니다.
+- 스캔패스 유사도는 AOI 방문 문자열의 `1 − Levenshtein/max(len)`이며, 축약(연속
+  동일 AOI 제거)은 방문 순서를, 비축약은 체류 비중까지 반영합니다 (Cristino et al., 2010).
+  응시가 적으면 짧은 문자열이 우연히 일치하므로 탐색적으로만 읽습니다.
+
 ### 테스트
 
 ```bash
-python -m pytest            # 103 tests
+python -m pytest            # 134 tests
 python -m pytest -k ivt -v
 ```
 
@@ -276,7 +336,8 @@ Actions가 다음 푸시부터 자동으로 돕니다. 로컬에서는 `python -
 | 단계 | 이름 | 내용 | 상태 |
 | --- | --- | --- | --- |
 | 1차 | **GAZERA Core** | 파일 자동 인식, 품질검사, Fixation·Saccade·AOI, 기술통계, Excel 출력 | 완료 (0.1.0) |
-| 2차 | **GAZERA Visual** | Heatmap·Scanpath·응시순서·**AOI 전이행렬·시선 엔트로피**·피험자/집단 비교 | **이 버전 (0.2.0)** · PNG/PDF 출력은 다음 단계 |
+| 2차 | **GAZERA Visual** | Heatmap·Scanpath·응시순서·**AOI 전이행렬·시선 엔트로피**·피험자/집단 비교 | 완료 (0.2.0) · PNG/PDF 출력은 다음 단계 |
+| 2.5차 | **GAZERA Dynamics** | **Ambient/Focal K-계수·시간창 분석**, **BCEA·NNI·스캔패스 유사도** | **이 버전 (0.3.0)** |
 | 3차 | **GAZERA AI** | 환경영상 자동 분할, 시선–환경요소 매칭, 시선패턴 군집, HRV 등 생리자료 통합 | 설계 단계 |
 
 > 웹 워크벤치는 1차 기능에 더해 Heatmap/Scanpath **미리보기**를 브라우저
@@ -432,7 +493,7 @@ gazera/
 ### Citation
 
 > FEI · HEL Lab (2026). GAZERA: Intelligent Eye-Tracking Data Analytics
-> (Version 0.2.0) [Computer software]. Gyeongsang National University. MIT License.
+> (Version 0.3.0) [Computer software]. Gyeongsang National University. MIT License.
 
 ### Contact
 

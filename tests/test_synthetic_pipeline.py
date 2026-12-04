@@ -55,9 +55,14 @@ def test_pipeline_end_to_end(demo_data):
     assert payload["ivt"]["fixation"]["fixation_count"] > 0
     assert len(payload["subjects"]) == payload["summary"]["recordings"]
     assert payload["notices"]["license"].startswith("MIT")
-    # JSON-serialisable, no NaN tokens
+    # JSON-serialisable and free of non-finite JSON constants (the word NaN in a
+    # documentation string is fine; a NaN value is not)
     text = json.dumps(payload, ensure_ascii=False)
-    assert "NaN" not in text
+
+    def _reject(constant):
+        raise AssertionError(f"non-finite JSON constant in payload: {constant}")
+
+    json.loads(text, parse_constant=_reject)
 
 
 def test_pipeline_sheets_are_dataframes(demo_data):

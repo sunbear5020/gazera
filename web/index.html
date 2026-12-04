@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GAZERA — Intelligent Eye-Tracking Data Analytics · HEL Lab</title>
-<meta name="description" content="GAZERA는 시선추적 CSV/TSV를 브라우저 안에서 바로 분석하는 연구용 오픈소스 워크벤치입니다. Fixation·Saccade·AOI 지표, AOI 전이행렬·시선 엔트로피, 조건 비교, Heatmap·Scanpath 미리보기, CSV/JSON/Markdown·Excel 내보내기, 지표 정의·근거·경계 패널. MIT License · FEI · HEL Lab, Gyeongsang National University.">
+<meta name="description" content="GAZERA는 시선추적 CSV/TSV를 브라우저 안에서 바로 분석하는 연구용 오픈소스 워크벤치입니다. Fixation·Saccade·AOI 지표, AOI 전이행렬·시선 엔트로피, Ambient/Focal K-계수·시간창 분석, BCEA·NNI·스캔패스 유사도, 조건 비교, Heatmap·Scanpath 미리보기, CSV/JSON/Markdown·Excel 내보내기, 지표 정의·근거·경계 패널. MIT License · FEI · HEL Lab, Gyeongsang National University.">
 <meta name="theme-color" content="#FAF9F5">
 <meta property="og:title" content="GAZERA — From Gaze Data to Visual Intelligence">
 <meta property="og:description" content="Clean-room, vendor-neutral eye-tracking analytics. 100% in-browser, MIT licensed, FEI · HEL Lab.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://sunbear5020.github.io/gazera/">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23FAF9F5' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23D97757'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -35,12 +35,14 @@
       <a href="#rgb">RGB 제외</a>
       <a href="#results">분석 결과</a>
       <a href="#transition">전이·엔트로피</a>
+      <a href="#dynamics">시계열·K</a>
+      <a href="#spatial">BCEA·스캔패스</a>
       <a href="#visual">시각화</a>
       <a href="#methodology">지표</a>
       <a href="#python">Python 엔진</a>
       <a href="#license">라이선스</a>
     </nav>
-    <span class="header-pill"><b>MIT</b> · v0.2.0 Core</span>
+    <span class="header-pill"><b>MIT</b> · v0.3.0 Core</span>
   </div>
 </header>
 
@@ -405,6 +407,92 @@
     </article>
   </section>
 
+  <!-- time series dynamics ---------------------------------------------- -->
+  <section class="wrap" id="dynamics">
+    <div class="section-head">
+      <h2>시계열 역학 — Ambient vs Focal</h2>
+      <span class="count">Krejtz et al., 2016</span>
+      <p>응시가 오래 머물고 도약이 짧으면 Focal, 짧게 훑고 크게 뛰면 Ambient입니다. K-계수와 시간창으로 시청 중 주의 모드가 어떻게 바뀌는지 봅니다.</p>
+    </div>
+
+    <article class="card">
+      <div class="stat-grid" id="timeseriesKpis">
+        <div class="stat"><div class="k">Ambient / Focal 판정</div><div class="v">—</div></div>
+        <div class="stat"><div class="k">Focal 비율</div><div class="v">—</div></div>
+        <div class="stat"><div class="k">Ambient 비율</div><div class="v">—</div></div>
+        <div class="stat"><div class="k">Focal 변화</div><div class="v">—</div></div>
+      </div>
+
+      <div class="grid" style="margin-top:16px" id="timeseriesCharts">
+        <div class="span-6"><p class="muted">분석을 실행하면 시간창 차트가 나타납니다.</p></div>
+      </div>
+
+      <div class="mini-head" style="margin-top:16px"><b>시간창별 지표</b><span>응시 · 도약 · K · Focal · Δpupil · AOI 체류</span></div>
+      <div class="table-wrap">
+        <table class="data" id="timeBinTable">
+          <thead><tr><th>조건</th><th>구간(s)</th><th class="num">응시 수</th><th class="num">응시(ms)</th><th class="num">도약(°)</th><th class="num">K 평균</th><th class="num">Focal</th><th class="num">Δpupil(mm)</th></tr></thead>
+          <tbody><tr><td class="muted">—</td></tr></tbody>
+        </table>
+      </div>
+      <p class="table-note" id="timeseriesNote">
+        K = z(응시 지속시간) − z(직후 도약 진폭)이며 recording 안에서 표준화합니다. 한 recording의 평균 K는
+        구조적으로 0에 가까우므로 Focal 비율과 구간별 추이를 신호로 읽습니다. Δpupil은 기준선(첫 500 ms)
+        대비 동공 변화이며 조도·거리를 통제하지 않습니다.
+      </p>
+    </article>
+  </section>
+
+  <!-- spatial dispersion and scanpath ----------------------------------- -->
+  <section class="wrap" id="spatial">
+    <div class="section-head">
+      <h2>공간 집중도 &amp; 스캔패스</h2>
+      <span class="count">BCEA · NNI · 문자열 유사도</span>
+      <p>시선이 얼마나 넓게 퍼졌는지(BCEA), 점들이 군집했는지(NNI), 피험자들이 같은 순서로 보았는지(스캔패스 유사도)를 요약합니다.</p>
+    </div>
+
+    <article class="card">
+      <div class="stat-grid" id="spatialKpis">
+        <div class="stat"><div class="k">BCEA 68%</div><div class="v">—</div></div>
+        <div class="stat"><div class="k">BCEA 95%</div><div class="v">—</div></div>
+        <div class="stat"><div class="k">NNI</div><div class="v">—</div></div>
+        <div class="stat"><div class="k">스캔패스 일치도</div><div class="v">—</div></div>
+      </div>
+
+      <div class="grid" style="margin-top:16px">
+        <div class="span-6">
+          <div class="mini-head"><b>BCEA — 시선 분산 타원 면적</b><span>68% · 95%</span></div>
+          <div class="table-wrap">
+            <table class="data" id="bceaTable">
+              <thead><tr><th>조건</th><th class="num">rec</th><th class="num">68% (px²)</th><th class="num">95% (px²)</th><th class="num">68% (deg²)</th><th class="num">95% (deg²)</th></tr></thead>
+              <tbody><tr><td class="muted">—</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="span-6">
+          <div class="mini-head"><b>NNI — 최근접 이웃 비율</b><span>&lt;1 군집 · ≈1 무작위 · &gt;1 균등</span></div>
+          <div class="table-wrap">
+            <table class="data" id="nniTable">
+              <thead><tr><th>조건</th><th class="num">rec</th><th class="num">NNI</th><th class="num">보정</th><th class="num">관측(px)</th><th class="num">기대(px)</th></tr></thead>
+              <tbody><tr><td class="muted">—</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="mini-head" style="margin-top:16px"><b>스캔패스 문자열 유사도</b><span>조건 내 recording 쌍 평균 · 1에 가까울수록 같은 방문 순서</span></div>
+      <div class="table-wrap">
+        <table class="data" id="scanpathTable">
+          <thead><tr><th>조건</th><th class="num">rec</th><th class="num">쌍</th><th class="num">유사도(축약)</th><th class="num">SD</th><th class="num">유사도(비축약)</th></tr></thead>
+          <tbody><tr><td class="muted">—</td></tr></tbody>
+        </table>
+      </div>
+      <p class="table-note" id="spatialNote">
+        BCEA는 고정 중심점의 타원 면적(68%·95%, px²·deg²), NNI는 화면을 기준 영역으로 한 Clark–Evans 비율입니다.
+        스캔패스 유사도는 AOI 방문 문자열의 정규화 편집거리이며 응시가 적으면 우연 일치가 커집니다.
+      </p>
+    </article>
+  </section>
+
   <!-- visualisation ---------------------------------------------------- -->
   <section class="wrap" id="visual">
     <div class="section-head">
@@ -491,12 +579,12 @@
       </div>
       <div class="download">
         <h4>전체 보고서 · JSON</h4>
-        <p>품질·설정·세그먼트 요약·조건통계·전이·엔트로피·지표 정의를 담은 <code>schema_version 0.2.0</code> 보고서.</p>
+        <p>품질·설정·세그먼트 요약·조건통계·전이·엔트로피·시계열(K·시간창)·공간(BCEA·NNI·유사도)·지표 정의를 담은 <code>schema_version 0.3.0</code> 보고서.</p>
         <button class="btn secondary small" id="dlJson" type="button" disabled>JSON 다운로드</button>
       </div>
       <div class="download">
         <h4>분석 보고서 · Markdown</h4>
-        <p>데이터·품질·AOI·전이·엔트로피·조건 비교·지표 정의를 담은 8장 리포트(.md).</p>
+        <p>데이터·품질·AOI·전이·엔트로피·시계열·공간·조건 비교·지표 정의를 담은 10장 리포트(.md).</p>
         <button class="btn secondary small" id="dlMd" type="button" disabled>Markdown 다운로드</button>
       </div>
       <div class="download">
@@ -511,7 +599,7 @@
   <section class="wrap" id="python">
     <div class="section-head">
       <h2>Python 엔진으로 이어서</h2>
-      <span class="count">GAZERA Core 0.2.0</span>
+      <span class="count">GAZERA Core 0.3.0</span>
       <p>웹은 미리보기, 최종 보고서는 엔진으로. 정의는 동일합니다.</p>
     </div>
     <div class="docs">
@@ -525,7 +613,7 @@ python -m gazera_core analyze demo.tsv --out results
 <span class="c"># 4) 로컬 API</span>
 uvicorn api.server:app --port 8000</code></pre>
         <p class="table-note" style="margin-top:10px">
-          저장소 구조: <code>gazera_core/</code> (loader · cleaner · ivt · metrics · stats · exporter · synthetic · pipeline),
+          저장소 구조: <code>gazera_core/</code> (loader · cleaner · ivt · metrics · timeseries · scanpath · stats · exporter · synthetic · pipeline),
           <code>api/server.py</code>, <code>tests/</code>.
         </p>
       </div>
@@ -534,9 +622,11 @@ uvicorn api.server:app --port 8000</code></pre>
         <li><b>cleaner</b><span>유효 시선 비율 · 추정 Hz · 결측률 · 시간 단조성 · 화면 밖 좌표 검사</span></li>
         <li><b>ivt</b><span>공개 문헌 기반 I-VT. 화면 기하로 px→deg 환산 후 응시/도약 분류</span></li>
         <li><b>metrics</b><span>응시 횟수·시간, 도약 빈도·진폭·속도, AOI 체류·방문·TTFF, AOI 전이행렬·시선 엔트로피</span></li>
+        <li><b>timeseries</b><span>K-계수(Ambient/Focal), 시간창별 응시·도약·K·Δpupil·AOI 체류 추이</span></li>
+        <li><b>scanpath</b><span>BCEA(68%·95%, px²·deg²), NNI(Clark–Evans), 스캔패스 문자열 유사도·피험자 간 일치도</span></li>
         <li><b>stats</b><span>정규성 검정 후 t-test / Mann-Whitney / Wilcoxon, 효과크기, Holm 보정</span></li>
         <li><b>provenance</b><span>지표·통계의 수식·단위·DOI·경계(measured/derived/exploratory)</span></li>
-        <li><b>exporter</b><span>Excel 다중 시트(+Methodology) · CSV · JSON(0.2.0) · Markdown 보고서</span></li>
+        <li><b>exporter</b><span>Excel 다중 시트(+Methodology) · CSV · JSON(0.3.0) · Markdown 보고서</span></li>
       </ul>
     </div>
   </section>
@@ -613,13 +703,13 @@ uvicorn api.server:app --port 8000</code></pre>
     </div>
     <div class="footer-bottom">
       <span>MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University</span>
-      <span>v0.2.0 · GAZERA Core · <a href="https://github.com/sunbear5020" style="color:inherit;text-decoration:none;border-bottom:1px solid #c9c5b8">sunbear5020</a></span>
+      <span>v0.3.0 · GAZERA Core · <a href="https://github.com/sunbear5020" style="color:inherit;text-decoration:none;border-bottom:1px solid #c9c5b8">sunbear5020</a></span>
     </div>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

@@ -30,11 +30,41 @@ def test_every_definition_has_a_boundary_and_reference():
 
 def test_methodology_bundle_is_serialisable():
     bundle = provenance.methodology_bundle()
-    assert bundle["schema_version"] == "0.2.0"
+    assert bundle["schema_version"] == "0.3.0"
     assert set(bundle["boundaries"]) == {"measured", "derived", "exploratory"}
     text = json.dumps(bundle, ensure_ascii=False)
     assert "Krejtz" in text and "10.1145/2578153.2578176" in text
+    assert "10.1145/2896452" in text  # coefficient K, Krejtz et al. 2016
     assert len(bundle["definitions"]) == len(provenance.METHODOLOGY)
+
+
+def test_v03_metric_records_are_registered():
+    expected = {
+        "coefficient_k": "timeseries",
+        "focal_ratio": "timeseries",
+        "time_bin": "timeseries",
+        "pupil_delta_mm": "timeseries",
+        "bcea": "spatial",
+        "nni": "spatial",
+        "scanpath_similarity": "spatial",
+        "inter_subject_consistency": "spatial",
+    }
+    for key, group in expected.items():
+        record = provenance.definition(key)
+        assert record is not None, key
+        assert record["group"] == group
+        assert record["group_label"] == provenance.GROUPS[group]
+        assert record["boundary"] and record["formula"]
+        assert record["reference"] in provenance.REFERENCES
+    assert provenance.definition("scanpath_similarity")["kind"] == "exploratory"
+    assert provenance.definition("coefficient_k")["kind"] == "derived"
+
+
+def test_new_references_are_citable():
+    for key in ("krejtz2016", "steinman1965", "timberlake2005", "clark1954", "dinocera2007", "cristino2010"):
+        assert key in provenance.REFERENCES, key
+        text = provenance.format_reference(key)
+        assert text and "doi:" in text
 
 
 def test_records_for_table_shape():
@@ -115,11 +145,19 @@ def test_pipeline_reports_transitions_and_entropy(demo_data):
 def test_json_bundle_has_schema_version_and_methodology(demo_data):
     payload = gz.analyze(demo_data).to_dict()
     assert payload["schema"] == "gazera.result.v1"
-    assert payload["schema_version"] == "0.2.0"
-    assert payload["methodology"]["schema_version"] == "0.2.0"
+    assert payload["schema_version"] == "0.3.0"
+    assert payload["methodology"]["schema_version"] == "0.3.0"
     assert payload["transitions"]["pooled"]["n_transitions"] > 0
+    assert payload["timeseries"]["k"]["n_pairs"] > 0
+    assert payload["timeseries"]["bins"]
+    assert payload["spatial"]["bcea"]["by_condition"]
+    assert payload["spatial"]["nni"]["by_condition"]
     text = json.dumps(payload, ensure_ascii=False)
-    assert "NaN" not in text
+
+    def _reject(constant):
+        raise AssertionError(f"non-finite JSON constant in payload: {constant}")
+
+    json.loads(text, parse_constant=_reject)
 
 
 def test_excel_has_methodology_and_transition_sheets(tmp_path, demo_data):
@@ -131,6 +169,8 @@ def test_excel_has_methodology_and_transition_sheets(tmp_path, demo_data):
     assert "Methodology" in workbook.sheetnames
     assert "AOI transitions" in workbook.sheetnames
     assert "AOI entropy" in workbook.sheetnames
+    assert "TimeBins" in workbook.sheetnames
+    assert "SpatialScanpath" in workbook.sheetnames
     assert workbook["Methodology"].max_row > 10
 
 
@@ -138,9 +178,13 @@ def test_markdown_report_and_export(tmp_path, demo_data):
     result = gz.analyze(demo_data)
     text = gz.markdown_report(result)
     assert text.startswith("# GAZERA 분석 보고서")
-    assert "schema_version 0.2.0" in text
+    assert "schema_version 0.3.0" in text
     assert "## 5. AOI 전이와 시선 엔트로피" in text
-    assert "## 7. 지표 정의 · 근거 · 경계" in text
+    assert "## 6. 시계열 역학" in text
+    assert "## 7. 공간 분산 · 스캔패스" in text
+    assert "## 9. 지표 정의 · 근거 · 경계" in text
+    assert "Krejtz et al., 2016" in text
+    assert "Steinman" in text and "Clark" in text and "Cristino" in text
     assert "measured" in text and "exploratory" in text
     assert "Krejtz" in text
     path = gz.export_markdown(tmp_path / "report.md", result)

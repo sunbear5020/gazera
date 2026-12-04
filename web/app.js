@@ -112,8 +112,8 @@
   };
 
   /* ------------------------------------------------------- version · method */
-  const VERSION = '0.2.0';
-  const SCHEMA_VERSION = '0.2.0';
+  const VERSION = '0.3.0';
+  const SCHEMA_VERSION = '0.3.0';
 
   const BOUNDARIES = {
     measured: { label: '실측 (measured)', text: '장비가 기록해 내보낸 값 그대로입니다. 워크벤치는 값을 만들지 않습니다.' },
@@ -128,6 +128,12 @@
     holmqvist2011: 'Holmqvist, K., Nyström, M., Andersson, R., Dewhurst, R., Jarodzka, H., & van de Weijer, J. (2011). Eye Tracking: A Comprehensive Guide to Methods and Measures. Oxford University Press.',
     cohen1988: 'Cohen, J. (1988). Statistical Power Analysis for the Behavioral Sciences (2nd ed.). Lawrence Erlbaum Associates.',
     shapiro1965: 'Shapiro, S. S., & Wilk, M. B. (1965). An analysis of variance test for normality. Biometrika, 52(3–4), 591–611. doi:10.1093/biomet/52.3-4.591',
+    krejtz2016: "Krejtz, K., Duchowski, A. T., Krejtz, I., Szarkowska, A., & Kopacz, A. (2016). Discerning ambient/focal attention with coefficient K. ACM Transactions on Applied Perception, 13(3), Article 11, 1–20. doi:10.1145/2896452",
+    steinman1965: 'Steinman, R. M. (1965). Effect of target size, luminance, and color on monocular fixation. Journal of the Optical Society of America, 55(9), 1158–1165. doi:10.1364/JOSA.55.001158',
+    timberlake2005: 'Timberlake, G. T., Sharma, M. K., Grose, S. A., Gobert, D. V., Gauch, J. M., & Maino, J. H. (2005). Retinal location of the preferred retinal locus relative to the fovea in scanning laser ophthalmoscope images. Optometry and Vision Science, 82(3), 177–185. doi:10.1097/01.opx.0000156311.49058.c8',
+    clark1954: 'Clark, P. J., & Evans, F. C. (1954). Distance to nearest neighbor as a measure of spatial relationships in populations. Ecology, 35(4), 445–453. doi:10.2307/1931034',
+    dinocera2007: "Di Nocera, F., Camilli, M., & Terenzi, M. (2007). A random glance at the flight deck: Pilots' scanning strategies and the real-time assessment of mental workload. Journal of Cognitive Engineering and Decision Making, 1(3), 271–285. doi:10.1518/155534307X255627",
+    cristino2010: 'Cristino, F., Mathôt, S., Theeuwes, J., & Gilchrist, I. D. (2010). ScanMatch: A novel method for comparing fixation sequences. Behavior Research Methods, 42(3), 692–700. doi:10.3758/BRM.42.3.692',
   };
 
   const METHODOLOGY = [
@@ -149,6 +155,14 @@
     { key: 'transition_probability', label: 'AOI 전이확률', group: '전이', unit: '0–1', kind: 'derived', formula: 'P(i→j) = n(i→j) / Σ_j n(i→j)', boundary: '전이가 5회 미만인 행은 0이나 1로 과장되므로 탐색적으로만 읽습니다.', ref: 'krejtz2014' },
     { key: 'stationary_entropy', label: '정지 시선 엔트로피', group: '전이', unit: 'bits', kind: 'derived', formula: 'H_s = −Σ π_i log2 π_i', boundary: 'AOI 구성(개수·크기)에 의존합니다. AOI 집합이 다른 분석과 직접 비교하지 않습니다.', ref: 'krejtz2014' },
     { key: 'transition_entropy', label: '전이 시선 엔트로피', group: '전이', unit: 'bits', kind: 'derived', formula: 'H_t = Σ π_i · (−Σ_j p_ij log2 p_ij)', boundary: '전이 수가 적으면 과소평가됩니다. 정규화는 log2(AOI 수)로 나눈 참고치입니다.', ref: 'krejtz2014' },
+    { key: 'coefficient_k', label: 'K-계수 (Ambient/Focal)', group: '시계열', unit: 'SD units', kind: 'derived', formula: 'K_i = z(d_i) − z(a_i+1)', boundary: 'K > 0은 Focal, K < 0은 Ambient로 읽는 해석 지표입니다. z는 recording 내 표준점수이므로 참가자 간 절대 응시시간 차이는 사라지지만 I-VT 설정이 다르면 K도 달라집니다. 고정–도약 쌍이 3개 미만이거나 분산이 0이면 NaN이고, 한 recording 전체의 평균 K는 구조적으로 0에 가까워 Focal 비율과 시간창 추이로 읽습니다.', ref: 'krejtz2016' },
+    { key: 'focal_ratio', label: 'Focal 비율', group: '시계열', unit: '0–1', kind: 'derived', formula: 'n(K > 0) / n(K 정의됨)', boundary: '쌍이 적으면 0이나 1로 튀므로 탐색적으로만 읽고 K 평균과 함께 봅니다.', ref: 'krejtz2016' },
+    { key: 'time_bin', label: '시간창 지표 (Time-Bin)', group: '시계열', unit: 'ms · degree · mm', kind: 'derived', formula: 'bin=[edge_k, edge_k+1) · 응시(ms) · 도약 진폭(°) · K · AOI 체류 비율', boundary: 'recording 시작 기준 구간별 값입니다. 구간이 짧으면 응시·도약 수가 적어 평균이 불안정하고, 마지막 구간은 기록 길이에 따라 비어 있을 수 있습니다.', ref: 'krejtz2016' },
+    { key: 'pupil_delta_mm', label: '기준선 보정 동공 변화 (Δpupil)', group: '시계열', unit: 'mm', kind: 'derived', formula: 'Δpupil = mean(pupil in bin) − mean(pupil in baseline)', boundary: '조도·거리·깜박임을 통제하지 않으므로 인지 부하의 증거가 아니라 추이로만 읽습니다. 기준선은 첫 500 ms 또는 첫 구간입니다.', ref: 'holmqvist2011' },
+    { key: 'bcea', label: '시선 분산 타원 면적 (BCEA)', group: '공간', unit: 'px² · deg²', kind: 'derived', formula: 'BCEA = 2πkσ_xσ_y√(1−ρ²), k = −ln(1−P)', boundary: '고정 중심점이 정규분포한다고 가정한 타원 면적입니다. 응시가 적으면 과소·과대평가되고, 68%·95% 중 어느 수준인지 항상 함께 읽어야 합니다. deg²는 px/deg 추정치에 비례합니다.', ref: 'steinman1965' },
+    { key: 'nni', label: '최근접 이웃 비율 (NNI)', group: '공간', unit: 'ratio', kind: 'derived', formula: 'R = d̄_obs / d̄_exp, d̄_exp = 0.5√(A/n)', boundary: '화면 전체를 기준 영역으로 계산하므로 기준 영역이 다르면 비교하지 않습니다. 테두리 근처 응시가 많으면 군집 쪽으로 치우치므로 보정값을 함께 봅니다.', ref: 'clark1954' },
+    { key: 'scanpath_similarity', label: '스캔패스 문자열 유사도', group: '공간', unit: '0–1', kind: 'exploratory', formula: '1 − Levenshtein(a, b) / max(|a|, |b|)', boundary: '응시가 적으면 짧은 문자열이 우연히 일치해 값이 높아집니다. 축약은 방문 순서, 비축약은 체류 비중까지 반영합니다.', ref: 'cristino2010' },
+    { key: 'inter_subject_consistency', label: '피험자 간 스캔패스 일치도', group: '공간', unit: '0–1', kind: 'exploratory', formula: '조건 내 모든 recording 쌍 유사도의 평균', boundary: '쌍 수가 적으면 평균 하나가 전체를 대표하므로 값보다 쌍 수와 함께 읽습니다.', ref: 'cristino2010' },
     { key: 'cohens_d', label: "효과크기 (Cohen's d)", group: '통계', unit: 'SD units', kind: 'derived', formula: '(x̄a − x̄b) / s_pooled', boundary: '0.2/0.5/0.8은 관례일 뿐입니다. 작은 표본에서는 d 자체가 크게 흔들립니다.', ref: 'cohen1988' },
     { key: 'p_value', label: 'p-value · 유의수준', group: '통계', unit: 'p', kind: 'exploratory', formula: 'α = 0.05 (사전 지정)', boundary: 'p는 효과의 크기·재현성을 말하지 않습니다. 웹 워크벤치는 p-value를 계산하지 않고, Python 엔진이 정규성 판정 후 Holm 보정과 함께 산출합니다.', ref: 'shapiro1965' },
   ];
@@ -1041,6 +1055,564 @@
     };
   }
 
+  /* ==== v0.3 math begin ==================================================
+     Self-contained numeric block: no DOM, no state. tests/web_smoke.py extracts
+     the text between these two markers and runs it in QuickJS, then compares the
+     results with gazera_core on the same synthetic segments. Keep the mirror of
+     gazera_core/timeseries.py and gazera_core/scanpath.py exact.
+     ====================================================================== */
+  const V3_MIN_PAIRS = 3;
+
+  function v3Mean(values) {
+    const list = values.filter((v) => Number.isFinite(v));
+    return list.length ? list.reduce((s, v) => s + v, 0) / list.length : NaN;
+  }
+
+  function v3Sd(values) {
+    const list = values.filter((v) => Number.isFinite(v));
+    if (list.length < 2) return 0;
+    const m = v3Mean(list);
+    return Math.sqrt(list.reduce((s, v) => s + (v - m) ** 2, 0) / (list.length - 1));
+  }
+
+  function v3Median(values) {
+    const list = values.filter((v) => Number.isFinite(v)).slice().sort((a, b) => a - b);
+    if (!list.length) return NaN;
+    const m = Math.floor(list.length / 2);
+    return list.length % 2 ? list[m] : (list[m - 1] + list[m]) / 2;
+  }
+
+  function v3Zscore(values) {
+    const out = values.map(() => NaN);
+    if (values.length < 2) return out;
+    const m = v3Mean(values);
+    const s = v3Sd(values);
+    if (!Number.isFinite(s) || s === 0) return out;
+    return values.map((v) => (Number.isFinite(v) ? (v - m) / s : NaN));
+  }
+
+  function v3GroupOf(seg) {
+    return seg.group || `${seg.subject || 'all'}|${seg.trial || ''}|${seg.condition || ''}`;
+  }
+
+  function v3GroupSegments(segments) {
+    const map = new Map();
+    for (const seg of segments) {
+      const key = v3GroupOf(seg);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(seg);
+    }
+    return map;
+  }
+
+  function v3KTable(segments) {
+    const rows = [];
+    for (const [group, segs] of v3GroupSegments(segments)) {
+      const ordered = segs.slice().sort((a, b) => a.start - b.start);
+      const durations = [];
+      const amplitudes = [];
+      const starts = [];
+      for (let i = 0; i < ordered.length - 1; i += 1) {
+        if (ordered[i].type === 'fixation' && ordered[i + 1].type === 'saccade') {
+          durations.push(ordered[i].duration);
+          amplitudes.push(ordered[i + 1].amplitude);
+          starts.push(ordered[i].start);
+        }
+      }
+      if (!durations.length) continue;
+      const zD = durations.length < V3_MIN_PAIRS ? durations.map(() => NaN) : v3Zscore(durations);
+      const zA = amplitudes.length < V3_MIN_PAIRS ? amplitudes.map(() => NaN) : v3Zscore(amplitudes);
+      const meta = ordered[0];
+      durations.forEach((d, i) => {
+        rows.push({
+          group,
+          subject: meta.subject || 'all',
+          trial: meta.trial || '',
+          condition: meta.condition || '—',
+          pair: i,
+          fixation_start_ms: starts[i],
+          fixation_ms: d,
+          saccade_deg: amplitudes[i],
+          k: Number.isFinite(zD[i]) && Number.isFinite(zA[i]) ? zD[i] - zA[i] : NaN,
+        });
+      });
+    }
+    return rows;
+  }
+
+  function v3KSummary(segments) {
+    const table = v3KTable(segments);
+    const defined = table.filter((row) => Number.isFinite(row.k));
+    const focal = defined.filter((row) => row.k > 0).length;
+    const ambient = defined.filter((row) => row.k < 0).length;
+    const focalRatio = defined.length ? focal / defined.length : NaN;
+    let label = '판정 불가';
+    if (Number.isFinite(focalRatio)) {
+      label = focalRatio >= 0.55 ? 'Focal 우세' : focalRatio <= 0.45 ? 'Ambient 우세' : '균형';
+    }
+    const byRecording = [];
+    for (const [group, rows] of table.reduce((map, row) => {
+      if (!map.has(row.group)) map.set(row.group, []);
+      map.get(row.group).push(row);
+      return map;
+    }, new Map())) {
+      const values = rows.map((row) => row.k).filter((v) => Number.isFinite(v));
+      const first = rows[0];
+      byRecording.push({
+        group,
+        subject: first.subject,
+        trial: first.trial,
+        condition: first.condition,
+        n_pairs: rows.length,
+        n_defined: values.length,
+        mean_k: v3Mean(values),
+        focal_ratio: values.length ? values.filter((v) => v > 0).length / values.length : NaN,
+        ambient_ratio: values.length ? values.filter((v) => v < 0).length / values.length : NaN,
+      });
+    }
+    return {
+      n_pairs: table.length,
+      n_defined: defined.length,
+      mean_k: v3Mean(defined.map((row) => row.k)),
+      median_k: v3Median(defined.map((row) => row.k)),
+      focal_ratio: focalRatio,
+      ambient_ratio: defined.length ? ambient / defined.length : NaN,
+      label,
+      by_recording: byRecording,
+    };
+  }
+
+  function v3AoiAt(aois, x, y, w, h) {
+    const nx = x / w;
+    const ny = y / h;
+    for (const aoi of aois) {
+      if (nx >= aoi.x && nx <= aoi.x + aoi.w && ny >= aoi.y && ny <= aoi.y + aoi.h) return aoi.name;
+    }
+    return null;
+  }
+
+  function v3ResolveEdges(segments, options) {
+    if (options.binEdges && options.binEdges.length >= 2) {
+      const edges = options.binEdges.slice().map(Number).sort((a, b) => a - b);
+      if (edges[0] > 0) edges.unshift(0);
+      return edges;
+    }
+    let span = 0;
+    for (const [, segs] of v3GroupSegments(segments)) {
+      const starts = segs.map((s) => s.start).filter((v) => Number.isFinite(v));
+      const ends = segs.map((s) => s.end).filter((v) => Number.isFinite(v));
+      if (!starts.length) continue;
+      span = Math.max(span, Math.max(...ends) - Math.min(...starts));
+    }
+    const count = Math.max(2, options.nBins || 5);
+    const edges = [];
+    for (let i = 0; i <= count; i += 1) edges.push((span > 0 ? span : 1) * (i / count));
+    return edges;
+  }
+
+  function v3PupilBaseline(samples, edges, baselineMs) {
+    if (!samples || !samples.length) return NaN;
+    const top = baselineMs && baselineMs > 0 ? baselineMs : edges[1];
+    const values = samples
+      .filter((s) => s.valid && Number.isFinite(s.pupil) && s.t < top)
+      .map((s) => s.pupil);
+    return v3Mean(values);
+  }
+
+  function v3PupilBin(samples, lo, hi, baseline) {
+    if (!samples || !samples.length || !Number.isFinite(baseline)) return NaN;
+    const values = samples
+      .filter((s) => s.valid && Number.isFinite(s.pupil) && s.t >= lo && s.t < hi)
+      .map((s) => s.pupil);
+    return values.length ? v3Mean(values) - baseline : NaN;
+  }
+
+  function v3TimeBins(segments, samples, aois, screen, options = {}) {
+    const edges = v3ResolveEdges(segments, options);
+    const aoiList = aois || [];
+    const binCount = edges.length - 1;
+    const perRecording = [];
+    const kTable = v3KTable(segments);
+    for (const [group, segs] of v3GroupSegments(segments)) {
+      const starts = segs.map((s) => s.start).filter((v) => Number.isFinite(v));
+      const base = starts.length ? Math.min(...starts) : 0;
+      const fix = segs.filter((s) => s.type === 'fixation').map((s) => ({ ...s, rel: s.start - base }));
+      const sac = segs.filter((s) => s.type === 'saccade').map((s) => ({ ...s, rel: s.start - base }));
+      const meta = segs[0] || {};
+      const groupSamples = (samples || []).filter((s) => s.group === group);
+      const baseline = v3PupilBaseline(groupSamples, edges, options.baselineMs);
+      const groupPairs = kTable.filter((row) => row.group === group);
+      for (let i = 0; i < binCount; i += 1) {
+        const lo = edges[i];
+        const hi = edges[i + 1];
+        const fixIn = fix.filter((s) => s.rel >= lo && s.rel < hi);
+        const sacIn = sac.filter((s) => s.rel >= lo && s.rel < hi);
+        const totalFix = fixIn.reduce((s, v) => s + v.duration, 0);
+        const row = {
+          group,
+          subject: meta.subject || 'all',
+          trial: meta.trial || '',
+          condition: meta.condition || '—',
+          bin: i,
+          bin_start_ms: lo,
+          bin_end_ms: hi,
+          fixation_count: fixIn.length,
+          fixation_mean_ms: fixIn.length ? v3Mean(fixIn.map((s) => s.duration)) : NaN,
+          saccade_amplitude_mean_deg: sacIn.length ? v3Mean(sacIn.map((s) => s.amplitude)) : NaN,
+          k_mean: NaN,
+          focal_ratio: NaN,
+          pupil_delta_mm: v3PupilBin(groupSamples, lo, hi, baseline),
+        };
+        for (const aoi of aoiList) {
+          const key = `aoi_${String(aoi.name).replace(/ /g, '_')}_dwell_ratio`;
+          if (!aoiList.length || !screen || !screen.w || !screen.h) {
+            row[key] = NaN;
+            continue;
+          }
+          const dwell = fixIn
+            .filter((s) => v3AoiAt(aoiList, s.cx, s.cy, screen.w, screen.h) === aoi.name)
+            .reduce((s, v) => s + v.duration, 0);
+          row[key] = totalFix > 0 ? dwell / totalFix : NaN;
+        }
+        const values = groupPairs
+          .filter((p) => Number.isFinite(p.k) && p.fixation_start_ms - base >= lo && p.fixation_start_ms - base < hi)
+          .map((p) => p.k);
+        if (values.length) {
+          row.k_mean = v3Mean(values);
+          row.focal_ratio = values.filter((v) => v > 0).length / values.length;
+        }
+        perRecording.push(row);
+      }
+    }
+    const bins = v3AggregateBins(perRecording, edges);
+    const trend = v3Trend(perRecording, edges);
+    return { edges, baseline_ms: options.baselineMs === undefined ? 500 : options.baselineMs, bins, per_recording: perRecording, k: v3KSummary(segments), trend };
+  }
+
+  function v3AggregateBins(perRecording, edges) {
+    const numericKeys = [
+      'fixation_count',
+      'fixation_mean_ms',
+      'saccade_amplitude_mean_deg',
+      'k_mean',
+      'focal_ratio',
+      'pupil_delta_mm',
+    ].concat(Object.keys(perRecording[0] || {}).filter((k) => k.startsWith('aoi_')));
+    const grouped = new Map();
+    for (const row of perRecording) {
+      const condition = row.condition || 'all';
+      const key = `${condition}|${row.bin}`;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(row);
+    }
+    const rows = [];
+    for (const [key, list] of grouped) {
+      const [condition, binText] = key.split('|');
+      const bin = Number(binText);
+      const row = {
+        condition,
+        bin,
+        bin_start_ms: edges[bin],
+        bin_end_ms: edges[bin + 1],
+        n_recordings: list.length,
+      };
+      for (const k of numericKeys) {
+        row[k] = v3Mean(list.map((item) => item[k]));
+      }
+      rows.push(row);
+    }
+    rows.sort((a, b) => (a.condition === b.condition ? a.bin - b.bin : a.condition < b.condition ? -1 : 1));
+    return rows;
+  }
+
+  function v3Slope(xs, ys) {
+    if (xs.length < 2) return NaN;
+    const mx = v3Mean(xs);
+    const my = v3Mean(ys);
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < xs.length; i += 1) {
+      num += (xs[i] - mx) * (ys[i] - my);
+      den += (xs[i] - mx) ** 2;
+    }
+    return den > 0 ? num / den : NaN;
+  }
+
+  function v3Trend(perRecording, edges) {
+    const byCondition = new Map();
+    for (const row of perRecording) {
+      const condition = row.condition || 'all';
+      if (!byCondition.has(condition)) byCondition.set(condition, new Map());
+      const bins = byCondition.get(condition);
+      if (!bins.has(row.bin)) bins.set(row.bin, []);
+      bins.get(row.bin).push(row.focal_ratio);
+    }
+    const out = [];
+    for (const [condition, bins] of byCondition) {
+      const points = Array.from(bins.entries())
+        .map(([bin, values]) => [bin, v3Mean(values)])
+        .filter(([, value]) => Number.isFinite(value))
+        .sort((a, b) => a[0] - b[0]);
+      if (!points.length) continue;
+      const first = points[0][1];
+      const last = points[points.length - 1][1];
+      const xs = points.map(([bin]) => (edges[bin] + edges[bin + 1]) / 2000);
+      const ys = points.map(([, value]) => value);
+      out.push({
+        condition,
+        first_bin_focal_ratio: first,
+        last_bin_focal_ratio: last,
+        delta: last - first,
+        slope_per_s: points.length >= 2 ? v3Slope(xs, ys) : NaN,
+      });
+    }
+    return out;
+  }
+
+  function v3Bcea(xs, ys, level, pxPerDeg) {
+    const x = xs.filter((v) => Number.isFinite(v));
+    const y = ys.filter((v) => Number.isFinite(v));
+    const n = Math.min(x.length, y.length);
+    const k = -Math.log(1 - level);
+    const out = { level, n, sd_x_px: NaN, sd_y_px: NaN, rho: NaN, k, area_px2: NaN, area_deg2: NaN };
+    if (n < 3) return out;
+    const px = x.slice(0, n);
+    const py = y.slice(0, n);
+    const sx = v3Sd(px);
+    const sy = v3Sd(py);
+    out.sd_x_px = sx;
+    out.sd_y_px = sy;
+    if (sx === 0 || sy === 0) {
+      out.rho = 0;
+      out.area_px2 = 0;
+      out.area_deg2 = pxPerDeg ? 0 : NaN;
+      return out;
+    }
+    const mx = v3Mean(px);
+    const my = v3Mean(py);
+    let cov = 0;
+    for (let i = 0; i < n; i += 1) cov += (px[i] - mx) * (py[i] - my);
+    const rho = cov / (n - 1) / (sx * sy);
+    out.rho = Number.isFinite(rho) ? Math.max(-1, Math.min(1, rho)) : 0;
+    const area = 2 * Math.PI * k * sx * sy * Math.sqrt(Math.max(0, 1 - out.rho * out.rho));
+    out.area_px2 = area;
+    if (pxPerDeg) out.area_deg2 = area / pxPerDeg ** 2;
+    return out;
+  }
+
+  function v3BceaTable(segments, pxPerDeg) {
+    const rows = [];
+    for (const [group, segs] of v3GroupSegments(segments)) {
+      const fix = segs.filter((s) => s.type === 'fixation');
+      if (!fix.length) continue;
+      const meta = fix[0];
+      const low = v3Bcea(fix.map((s) => s.cx), fix.map((s) => s.cy), 0.68, pxPerDeg);
+      const high = v3Bcea(fix.map((s) => s.cx), fix.map((s) => s.cy), 0.95, pxPerDeg);
+      rows.push({
+        group,
+        subject: meta.subject || 'all',
+        trial: meta.trial || '',
+        condition: meta.condition || '—',
+        n_fixations: fix.length,
+        bcea_68_px2: low.area_px2,
+        bcea_95_px2: high.area_px2,
+        bcea_68_deg2: low.area_deg2,
+        bcea_95_deg2: high.area_deg2,
+      });
+    }
+    return rows;
+  }
+
+  function v3Nni(xs, ys, area, perimeter) {
+    const x = xs.filter((v) => Number.isFinite(v));
+    const y = ys.filter((v) => Number.isFinite(v));
+    const n = Math.min(x.length, y.length);
+    const out = { n, mean_nn_px: NaN, expected_nn_px: NaN, nni: NaN, nni_edge_corrected: NaN, z: NaN, label: '판정 불가' };
+    if (n < 3 || !area || area <= 0) return out;
+    const px = x.slice(0, n);
+    const py = y.slice(0, n);
+    let total = 0;
+    for (let i = 0; i < n; i += 1) {
+      let best = Infinity;
+      for (let j = 0; j < n; j += 1) {
+        if (i === j) continue;
+        const d = Math.hypot(px[i] - px[j], py[i] - py[j]);
+        if (d < best) best = d;
+      }
+      total += best;
+    }
+    const meanNn = total / n;
+    const expected = 0.5 * Math.sqrt(area / n);
+    out.mean_nn_px = meanNn;
+    out.expected_nn_px = expected;
+    if (expected <= 0) return out;
+    const r = meanNn / expected;
+    const se = 0.26136 * Math.sqrt(area / (n * n));
+    out.nni = r;
+    out.z = se > 0 ? (meanNn - expected) / se : NaN;
+    if (perimeter && perimeter > 0) {
+      const corrected = 0.5 * Math.sqrt(area / n) + (0.0514 + 0.0412 / Math.sqrt(n)) * perimeter / n;
+      if (corrected > 0) out.nni_edge_corrected = meanNn / corrected;
+    }
+    const value = Number.isFinite(out.nni_edge_corrected) ? out.nni_edge_corrected : r;
+    out.label = value < 0.95 ? '군집 (clustered)' : value > 1.05 ? '균등 (dispersed)' : '무작위 근사 (random)';
+    return out;
+  }
+
+  function v3NniTable(segments, screen) {
+    const area = screen.w * screen.h;
+    const perimeter = 2 * (screen.w + screen.h);
+    const rows = [];
+    for (const [group, segs] of v3GroupSegments(segments)) {
+      const fix = segs.filter((s) => s.type === 'fixation');
+      if (!fix.length) continue;
+      const meta = fix[0];
+      const stats = v3Nni(fix.map((s) => s.cx), fix.map((s) => s.cy), area, perimeter);
+      rows.push({
+        group,
+        subject: meta.subject || 'all',
+        trial: meta.trial || '',
+        condition: meta.condition || '—',
+        ...stats,
+      });
+    }
+    return rows;
+  }
+
+  function v3Levenshtein(a, b) {
+    const left = a.length >= b.length ? a : b;
+    const right = a.length >= b.length ? b : a;
+    let previous = Array.from({ length: right.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= left.length; i += 1) {
+      const current = [i];
+      for (let j = 1; j <= right.length; j += 1) {
+        const cost = left[i - 1] === right[j - 1] ? 0 : 1;
+        current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      }
+      previous = current;
+    }
+    return previous[right.length];
+  }
+
+  function v3Collapse(sequence) {
+    const out = [];
+    for (const label of sequence) {
+      if (label === null || label === undefined) continue;
+      if (!out.length || out[out.length - 1] !== label) out.push(String(label));
+    }
+    return out;
+  }
+
+  function v3Similarity(a, b, collapse = true) {
+    const left = collapse ? v3Collapse(a) : a.filter((v) => v !== null && v !== undefined).map(String);
+    const right = collapse ? v3Collapse(b) : b.filter((v) => v !== null && v !== undefined).map(String);
+    if (!left.length && !right.length) return NaN;
+    if (!left.length || !right.length) return 0;
+    return 1 - v3Levenshtein(left, right) / Math.max(left.length, right.length);
+  }
+
+  function v3InterSubject(sequences, collapse = true) {
+    let pairs = 0;
+    const values = [];
+    for (let i = 0; i < sequences.length; i += 1) {
+      for (let j = i + 1; j < sequences.length; j += 1) {
+        const value = v3Similarity(sequences[i], sequences[j], collapse);
+        pairs += 1;
+        if (Number.isFinite(value)) values.push(value);
+      }
+    }
+    return {
+      n_recordings: sequences.length,
+      n_pairs: values.length,
+      mean_similarity: v3Mean(values),
+      sd_similarity: values.length > 1 ? v3Sd(values) : NaN,
+    };
+  }
+
+  function v3ConditionMean(rows, keys) {
+    const byCondition = new Map();
+    for (const row of rows) {
+      const condition = row.condition || 'all';
+      if (!byCondition.has(condition)) byCondition.set(condition, []);
+      byCondition.get(condition).push(row);
+    }
+    const out = [];
+    for (const [condition, list] of byCondition) {
+      const row = { condition, n_recordings: list.length };
+      for (const key of keys) row[key] = v3Mean(list.map((item) => item[key]));
+      out.push(row);
+    }
+    return out;
+  }
+
+  function v3Sequences(segments, aois, screen) {
+    const out = [];
+    for (const [group, segs] of v3GroupSegments(segments)) {
+      const fix = segs.filter((s) => s.type === 'fixation').sort((a, b) => a.start - b.start);
+      if (!fix.length) continue;
+      const meta = fix[0];
+      out.push({
+        group,
+        condition: meta.condition || '—',
+        labels: fix.map((s) => v3AoiAt(aois, s.cx, s.cy, screen.w, screen.h)),
+      });
+    }
+    return out;
+  }
+
+  function v3Spatial(segments, aois, screen, pxPerDeg) {
+    const bceaByRecording = v3BceaTable(segments, pxPerDeg);
+    const bceaByCondition = v3ConditionMean(bceaByRecording, [
+      'bcea_68_px2',
+      'bcea_95_px2',
+      'bcea_68_deg2',
+      'bcea_95_deg2',
+    ]);
+    const nniByRecording = v3NniTable(segments, screen);
+    const nniByCondition = v3ConditionMean(nniByRecording, [
+      'nni',
+      'nni_edge_corrected',
+      'mean_nn_px',
+      'expected_nn_px',
+    ]);
+    const sequences = v3Sequences(segments, aois, screen);
+    const byCondition = new Map();
+    for (const seq of sequences) {
+      if (!byCondition.has(seq.condition)) byCondition.set(seq.condition, []);
+      byCondition.get(seq.condition).push(seq.labels);
+    }
+    const similarity = [];
+    for (const [condition, lists] of byCondition) {
+      if (lists.length < 2) {
+        similarity.push({
+          condition,
+          n_recordings: lists.length,
+          n_pairs: 0,
+          mean_similarity_collapsed: NaN,
+          sd_similarity_collapsed: NaN,
+          mean_similarity_uncollapsed: NaN,
+        });
+        continue;
+      }
+      const collapsed = v3InterSubject(lists, true);
+      const uncollapsed = v3InterSubject(lists, false);
+      similarity.push({
+        condition,
+        n_recordings: collapsed.n_recordings,
+        n_pairs: collapsed.n_pairs,
+        mean_similarity_collapsed: collapsed.mean_similarity,
+        sd_similarity_collapsed: collapsed.sd_similarity,
+        mean_similarity_uncollapsed: uncollapsed.mean_similarity,
+      });
+    }
+    return {
+      bcea: { by_recording: bceaByRecording, by_condition: bceaByCondition },
+      nni: { by_recording: nniByRecording, by_condition: nniByCondition },
+      scanpath_similarity: similarity,
+    };
+  }
+  /* ==== v0.3 math end ================================================== */
+
   /* ------------------------------------------------------------ rendering */
   const FIELD_BY_KEY = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
 
@@ -1225,6 +1797,13 @@
     if ($('transitionKpis')) $('transitionKpis').innerHTML = '';
     if ($('transitionMatrix')) $('transitionMatrix').innerHTML = '<thead></thead><tbody><tr><td class="muted">분석을 실행하면 전이행렬이 나타납니다.</td></tr></tbody>';
     if ($('entropyTable')) $('entropyTable').innerHTML = '<tbody><tr><td class="muted">—</td></tr></tbody>';
+    if ($('timeseriesKpis')) $('timeseriesKpis').innerHTML = '';
+    if ($('timeseriesCharts')) $('timeseriesCharts').innerHTML = '<p class="muted">분석을 실행하면 시간창 차트가 나타납니다.</p>';
+    if ($('timeBinTable')) $('timeBinTable').innerHTML = '<tbody><tr><td class="muted">—</td></tr></tbody>';
+    if ($('spatialKpis')) $('spatialKpis').innerHTML = '';
+    if ($('bceaTable')) $('bceaTable').innerHTML = '<tbody><tr><td class="muted">—</td></tr></tbody>';
+    if ($('nniTable')) $('nniTable').innerHTML = '<tbody><tr><td class="muted">—</td></tr></tbody>';
+    if ($('scanpathTable')) $('scanpathTable').innerHTML = '<tbody><tr><td class="muted">—</td></tr></tbody>';
     $('previewCondition').innerHTML = '';
     $('previewSubject').innerHTML = '';
     $('canvasMeta').textContent = '—';
@@ -1381,6 +1960,186 @@
     const note = $('transitionNote');
     if (note) {
       note.textContent = `AOI ${aois.length}개 · 정지 엔트로피는 AOI별 응시 비중, 전이 엔트로피는 전이확률 행의 엔트로피를 그 비중으로 가중한 값입니다. AOI 구성이 다른 분석과 직접 비교하지 않습니다 (Krejtz et al., 2014).`;
+    }
+  }
+
+  /* ------------------------------------------ v0.3 panels: dynamics · spatial */
+  const CONDITION_COLORS = ['#D97757', '#141413', '#6E7B8B', '#BD8B5E', '#4C6A5A', '#9A5B6B'];
+  const colorFor = (index) => CONDITION_COLORS[index % CONDITION_COLORS.length];
+
+  function conditionList(rows) {
+    const seen = [];
+    for (const row of rows) {
+      if (!seen.includes(row.condition)) seen.push(row.condition);
+    }
+    return seen;
+  }
+
+  function binChart(rows, valueKey, options) {
+    const { label, digits = 2, ceiling } = options;
+    const conditions = conditionList(rows);
+    const bins = Array.from(new Set(rows.map((r) => r.bin))).sort((a, b) => a - b);
+    if (!conditions.length || !bins.length) return '<p class="muted">표시할 시간창이 없습니다.</p>';
+    const values = rows.map((r) => r[valueKey]).filter((v) => Number.isFinite(v));
+    const top = ceiling || (values.length ? Math.max(...values, 0) : 1);
+    const bottom = values.length ? Math.min(...values, 0) : 0;
+    const span = top - bottom || 1;
+    const width = 640;
+    const height = 180;
+    const pad = { l: 44, r: 8, t: 12, b: 26 };
+    const innerW = width - pad.l - pad.r;
+    const innerH = height - pad.t - pad.b;
+    const groupW = innerW / bins.length;
+    const barW = Math.min(26, (groupW - 10) / Math.max(1, conditions.length));
+    const y = (value) => pad.t + innerH * (1 - (value - bottom) / span);
+    const parts = [];
+    parts.push(`<line x1="${pad.l}" y1="${y(0).toFixed(1)}" x2="${width - pad.r}" y2="${y(0).toFixed(1)}" stroke="#c9c5b8" stroke-width="1"/>`);
+    bins.forEach((bin, bi) => {
+      const cx = pad.l + groupW * bi + groupW / 2;
+      const rowsForBin = rows.filter((r) => r.bin === bin);
+      conditions.forEach((condition, ci) => {
+        const row = rowsForBin.find((r) => r.condition === condition);
+        const value = row ? row[valueKey] : NaN;
+        if (!Number.isFinite(value)) return;
+        const x = cx - (barW * conditions.length) / 2 + ci * barW;
+        const y0 = y(Math.max(0, bottom <= 0 ? 0 : bottom));
+        const y1 = y(value);
+        const top_ = Math.min(y0, y1);
+        const h = Math.max(1, Math.abs(y1 - y0));
+        parts.push(`<rect x="${x.toFixed(1)}" y="${top_.toFixed(1)}" width="${(barW - 2).toFixed(1)}" height="${h.toFixed(1)}" fill="${colorFor(ci)}" rx="2"><title>${esc(condition)} · ${String(row.bin_start_ms / 1000).slice(0, 5)}–${String(row.bin_end_ms / 1000).slice(0, 5)}s · ${value.toFixed(digits)}</title></rect>`);
+      });
+      const start = (rowsForBin[0]?.bin_start_ms ?? 0) / 1000;
+      const end = (rowsForBin[0]?.bin_end_ms ?? 0) / 1000;
+      parts.push(`<text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" fill="#6b6a66">${start.toFixed(1)}–${end.toFixed(1)}s</text>`);
+    });
+    parts.push(`<text x="4" y="${pad.t + 4}" font-size="10" fill="#6b6a66">${esc(label)}</text>`);
+    parts.push(`<text x="${pad.l - 6}" y="${y(top).toFixed(1) + 3}" text-anchor="end" font-size="10" fill="#6b6a66">${top.toFixed(2)}</text>`);
+    parts.push(`<text x="${pad.l - 6}" y="${y(bottom).toFixed(1) + 3}" text-anchor="end" font-size="10" fill="#6b6a66">${bottom.toFixed(2)}</text>`);
+    const legend = conditions
+      .map((condition, ci) => `<span><i style="background:${colorFor(ci)}"></i>${esc(condition)}</span>`)
+      .join('');
+    return `<div class="bin-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)} 시간창 차트">${parts.join('')}</svg><div class="legend">${legend}</div></div>`;
+  }
+
+  function renderTimeseries() {
+    const analysis = state.analysis;
+    if (!analysis || !analysis.timeseries) return;
+    const { k, bins, trend } = analysis.timeseries;
+    const kpis = [
+      { k: 'Ambient / Focal 판정', v: esc(k.label), d: `${fmt(k.n_defined, 0)} / ${fmt(k.n_pairs, 0)} 쌍에 K 정의` },
+      { k: 'Focal 비율', v: pct(k.focal_ratio), d: 'K > 0인 쌍의 비율' },
+      { k: 'Ambient 비율', v: pct(k.ambient_ratio), d: 'K < 0인 쌍의 비율' },
+      {
+        k: 'Focal 변화 (첫 → 마지막)',
+        v: trend && trend.length ? pct(trend[0].delta) : '—',
+        d: trend && trend.length ? `${esc(trend[0].condition)} · 기울기 ${fmt(trend[0].slope_per_s, 3)}/s` : '추이 없음',
+      },
+    ];
+    const kpiHost = $('timeseriesKpis');
+    if (kpiHost) {
+      kpiHost.innerHTML = kpis
+        .map((item) => `<div class="stat"><div class="k">${item.k}</div><div class="v">${item.v}</div><div class="d">${item.d}</div></div>`)
+        .join('');
+    }
+
+    const chartHost = $('timeseriesCharts');
+    if (chartHost) {
+      if (!bins || !bins.length) {
+        chartHost.innerHTML = '<p class="muted">시간창 분석 결과가 없습니다.</p>';
+      } else {
+        chartHost.innerHTML = `
+          <div class="span-6"><div class="mini-head"><b>구간별 Focal 비율</b><span>K > 0 비율 · 0–100%</span></div>${binChart(bins, 'focal_ratio', { label: 'Focal ratio', digits: 3, ceiling: 1 })}</div>
+          <div class="span-6"><div class="mini-head"><b>구간별 K 평균</b><span>K > 0 Focal · K < 0 Ambient</span></div>${binChart(bins, 'k_mean', { label: 'mean K', digits: 3 })}</div>`;
+      }
+    }
+
+    const tbody = document.querySelector('#timeBinTable tbody');
+    if (tbody) {
+      if (!bins || !bins.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="muted">—</td></tr>';
+      } else {
+        const aoiKeys = Object.keys(bins[0]).filter((key) => key.startsWith('aoi_') && key.endsWith('_dwell_ratio'));
+        const head = document.querySelector('#timeBinTable thead');
+        if (head) {
+          head.innerHTML = `<tr><th>조건</th><th>구간(s)</th><th class="num">응시 수</th><th class="num">응시(ms)</th><th class="num">도약(°)</th><th class="num">K 평균</th><th class="num">Focal</th><th class="num">Δpupil(mm)</th>${aoiKeys
+            .map((key) => `<th class="num">${esc(key.replace('aoi_', '').replace('_dwell_ratio', ''))}</th>`)
+            .join('')}</tr>`;
+        }
+        tbody.innerHTML = bins
+          .map(
+            (row) => `<tr>
+              <td>${esc(row.condition)}</td>
+              <td>${(row.bin_start_ms / 1000).toFixed(1)}–${(row.bin_end_ms / 1000).toFixed(1)}</td>
+              <td class="num">${fmt(row.fixation_count, 2)}</td>
+              <td class="num">${fmt(row.fixation_mean_ms, 0)}</td>
+              <td class="num">${fmt(row.saccade_amplitude_mean_deg, 2)}</td>
+              <td class="num">${fmt(row.k_mean, 2)}</td>
+              <td class="num">${pct(row.focal_ratio)}</td>
+              <td class="num">${fmt(row.pupil_delta_mm, 3)}</td>
+              ${aoiKeys.map((key) => `<td class="num">${pct(row[key])}</td>`).join('')}
+            </tr>`
+          )
+          .join('');
+      }
+    }
+    const note = $('timeseriesNote');
+    if (note) {
+      note.textContent = `K = z(응시 지속시간) − z(직후 도약 진폭). recording 내 표준점수이므로 한 recording의 평균 K는 구조적으로 0에 가깝고, Focal 비율과 구간별 추이가 신호입니다. Δpupil은 기준선(첫 500 ms) 대비 동공 변화이며 조도·거리를 통제하지 않습니다 (Krejtz et al., 2016).`;
+    }
+  }
+
+  function renderSpatial() {
+    const analysis = state.analysis;
+    if (!analysis || !analysis.spatial) return;
+    const { bcea, nni, scanpath_similarity: similarity } = analysis.spatial;
+    const firstBcea = bcea.by_condition[0];
+    const firstNni = nni.by_condition[0];
+    const firstSim = similarity[0];
+    const kpis = [
+      { k: 'BCEA 68%', v: firstBcea ? `${fmt(firstBcea.bcea_68_deg2, 2)}<small>deg²</small>` : '—', d: firstBcea ? `${esc(firstBcea.condition)} · ${fmt(firstBcea.bcea_68_px2, 0)} px²` : '—' },
+      { k: 'BCEA 95%', v: firstBcea ? `${fmt(firstBcea.bcea_95_deg2, 2)}<small>deg²</small>` : '—', d: '2σ 타원 면적' },
+      { k: 'NNI', v: firstNni ? fmt(firstNni.nni, 3) : '—', d: firstNni ? `보정 ${fmt(firstNni.nni_edge_corrected, 3)} · ${esc(nni.by_condition[0].condition)}` : '—' },
+      { k: '스캔패스 일치도', v: firstSim ? fmt(firstSim.mean_similarity_collapsed, 3) : '—', d: firstSim ? `축약 · ${firstSim.n_pairs}쌍` : '—' },
+    ];
+    const kpiHost = $('spatialKpis');
+    if (kpiHost) {
+      kpiHost.innerHTML = kpis
+        .map((item) => `<div class="stat"><div class="k">${item.k}</div><div class="v">${item.v}</div><div class="d">${item.d}</div></div>`)
+        .join('');
+    }
+    const bceaBody = document.querySelector('#bceaTable tbody');
+    if (bceaBody) {
+      bceaBody.innerHTML = bcea.by_condition.length
+        ? bcea.by_condition
+            .map(
+              (row) => `<tr><td>${esc(row.condition)}</td><td class="num">${row.n_recordings}</td><td class="num">${fmt(row.bcea_68_px2, 0)}</td><td class="num">${fmt(row.bcea_95_px2, 0)}</td><td class="num">${fmt(row.bcea_68_deg2, 2)}</td><td class="num">${fmt(row.bcea_95_deg2, 2)}</td></tr>`
+            )
+            .join('')
+        : '<tr><td colspan="6" class="muted">—</td></tr>';
+    }
+    const nniBody = document.querySelector('#nniTable tbody');
+    if (nniBody) {
+      nniBody.innerHTML = nni.by_condition.length
+        ? nni.by_condition
+            .map(
+              (row) => `<tr><td>${esc(row.condition)}</td><td class="num">${row.n_recordings}</td><td class="num">${fmt(row.nni, 3)}</td><td class="num">${fmt(row.nni_edge_corrected, 3)}</td><td class="num">${fmt(row.mean_nn_px, 1)}</td><td class="num">${fmt(row.expected_nn_px, 1)}</td></tr>`
+            )
+            .join('')
+        : '<tr><td colspan="6" class="muted">—</td></tr>';
+    }
+    const simBody = document.querySelector('#scanpathTable tbody');
+    if (simBody) {
+      simBody.innerHTML = similarity.length
+        ? similarity
+            .map(
+              (row) => `<tr><td>${esc(row.condition)}</td><td class="num">${row.n_recordings}</td><td class="num">${row.n_pairs}</td><td class="num">${fmt(row.mean_similarity_collapsed, 3)}</td><td class="num">${fmt(row.sd_similarity_collapsed, 3)}</td><td class="num">${fmt(row.mean_similarity_uncollapsed, 3)}</td></tr>`
+            )
+            .join('')
+        : '<tr><td colspan="6" class="muted">—</td></tr>';
+    }
+    const note = $('spatialNote');
+    if (note) {
+      note.textContent = `BCEA는 고정 중심점의 타원 면적(68%·95%, px²·deg²), NNI는 화면을 기준 영역으로 한 Clark–Evans 비율(1보다 작으면 군집)입니다. 스캔패스 유사도는 AOI 방문 문자열의 정규화 편집거리이며 응시가 적으면 우연 일치가 커져 탐색적으로만 읽습니다 (Steinman 1965 · Timberlake et al. 2005 · Clark & Evans 1954 · Cristino et al. 2010).`;
     }
   }
 
@@ -2300,7 +3059,7 @@
 
   function buildBundle() {
     if (!state.analysis) return null;
-    const { participants, aois, conditions, segments, pxPerDeg, config, base, transitions } = state.analysis;
+    const { participants, aois, conditions, segments, pxPerDeg, config, base, transitions, timeseries, spatial } = state.analysis;
     const rgb = state.rgb;
     const stim = stimCtl();
     const totalSamples = state.frame ? state.frame.samples.length : 0;
@@ -2376,6 +3135,46 @@
           note: transitions.note,
         }
       : null;
+    const roundRow = (row, digits = 6) => {
+      const out = {};
+      for (const [key, value] of Object.entries(row)) {
+        out[key] = typeof value === 'number' ? round(value, digits) : value;
+      }
+      return out;
+    };
+    const timeseriesPayload = timeseries
+      ? {
+          edges_ms: timeseries.edges.map((edge) => round(edge, 1)),
+          baseline_ms: timeseries.baseline_ms === undefined ? 500 : timeseries.baseline_ms,
+          k: {
+            n_pairs: timeseries.k.n_pairs,
+            n_defined: timeseries.k.n_defined,
+            mean_k: round(timeseries.k.mean_k, 6),
+            median_k: round(timeseries.k.median_k, 6),
+            focal_ratio: round(timeseries.k.focal_ratio, 6),
+            ambient_ratio: round(timeseries.k.ambient_ratio, 6),
+            label: timeseries.k.label,
+            by_recording: timeseries.k.by_recording.map((row) => roundRow(row, 6)),
+          },
+          bins: timeseries.bins.map((row) => roundRow(row, 6)),
+          trend: timeseries.trend.map((row) => roundRow(row, 6)),
+          note: 'K는 recording 내 z(응시 지속시간) − z(직후 도약 진폭)이며 K > 0 = Focal, K < 0 = Ambient입니다. 한 recording의 평균 K는 구조적으로 0에 가까워 Focal 비율과 구간별 추이로 읽습니다. Δpupil은 기준선(첫 500 ms) 평균 대비 구간 평균 동공 지름입니다.',
+        }
+      : null;
+    const spatialPayload = spatial
+      ? {
+          bcea: {
+            by_recording: spatial.bcea.by_recording.map((row) => roundRow(row, 4)),
+            by_condition: spatial.bcea.by_condition.map((row) => roundRow(row, 4)),
+          },
+          nni: {
+            by_recording: spatial.nni.by_recording.map((row) => roundRow(row, 6)),
+            by_condition: spatial.nni.by_condition.map((row) => roundRow(row, 6)),
+          },
+          scanpath_similarity: spatial.scanpath_similarity.map((row) => roundRow(row, 6)),
+          note: 'BCEA = 2πkσxσy√(1−ρ²), k = −ln(1−P) (P = 0.68 · 0.95). NNI = d̄_obs / d̄_exp, d̄_exp = 0.5√(A/n) 기준의 Clark–Evans 비율(1보다 작으면 군집). 스캔패스 유사도 = 1 − Levenshtein/max len.',
+        }
+      : null;
     return {
       schema: 'gazera.result.v1',
       schema_version: SCHEMA_VERSION,
@@ -2400,6 +3199,22 @@
           mean_amplitude_deg: mean(participants.map((p) => p.saccadeAmplitude)),
         },
         transitions: transitionPayload ? transitionPayload.pooled : null,
+        timeseries: timeseriesPayload
+          ? {
+              mean_k: timeseriesPayload.k.mean_k,
+              focal_ratio: timeseriesPayload.k.focal_ratio,
+              ambient_ratio: timeseriesPayload.k.ambient_ratio,
+              label: timeseriesPayload.k.label,
+              bin_edges_ms: timeseriesPayload.edges_ms,
+            }
+          : null,
+        spatial: spatialPayload
+          ? {
+              bcea: spatialPayload.bcea.by_condition,
+              nni: spatialPayload.nni.by_condition,
+              scanpath_similarity: spatialPayload.scanpath_similarity,
+            }
+          : null,
       },
       participants: participants.map((p) => ({
         subject: p.subject,
@@ -2436,6 +3251,8 @@
         return { ...a, conditions: perCondition };
       }),
       transitions: transitionPayload,
+      timeseries: timeseriesPayload,
+      spatial: spatialPayload,
       methodology: {
         version: VERSION,
         schema_version: SCHEMA_VERSION,
@@ -2559,7 +3376,68 @@
       lines.push('_(AOI 전이 없음)_');
     }
     lines.push('');
-    lines.push('## 6. 조건 간 비교 (기술통계 · Cohen\'s d)');
+    lines.push('## 6. 시계열 역학 (K-계수 · 시간창)');
+    lines.push('');
+    const ts = bundle.timeseries;
+    if (ts) {
+      lines.push(`- 고정–도약 쌍 **${ts.k.n_pairs}** (K 정의 **${ts.k.n_defined}**) · Focal 비율 **${mdCell(ts.k.focal_ratio * 100, 1)}%** · Ambient 비율 **${mdCell(ts.k.ambient_ratio * 100, 1)}%** · 판정 **${ts.k.label}**`);
+      lines.push(`- 시간창: ${ts.edges_ms.map((v) => (v / 1000).toFixed(1)).join(' · ')} s`);
+      lines.push('');
+      const binHead = Object.keys(ts.bins[0] || {});
+      const aoiKeys = binHead.filter((key) => key.startsWith('aoi_') && key.endsWith('_dwell_ratio'));
+      lines.push(`| 조건 | 구간(s) | 응시 수 | 응시(ms) | 도약(°) | K 평균 | Focal | Δpupil(mm)${aoiKeys.map((key) => ` | ${mdCell(key.replace('aoi_', '').replace('_dwell_ratio', ''))}`).join('')} |`);
+      lines.push(`| --- | --- | --- | --- | --- | --- | --- | --- |${aoiKeys.map(() => ' --- |').join('')}`);
+      ts.bins.forEach((row) => {
+        lines.push(`| ${mdCell(row.condition)} | ${(row.bin_start_ms / 1000).toFixed(1)}–${(row.bin_end_ms / 1000).toFixed(1)} | ${mdCell(row.fixation_count, 2)} | ${mdCell(row.fixation_mean_ms, 0)} | ${mdCell(row.saccade_amplitude_mean_deg, 2)} | ${mdCell(row.k_mean, 2)} | ${mdCell(row.focal_ratio === null ? null : row.focal_ratio * 100, 1)} | ${mdCell(row.pupil_delta_mm, 3)}${aoiKeys.map((key) => ` | ${mdCell(row[key] === null ? null : row[key] * 100, 1)}`).join('')} |`);
+      });
+      lines.push('');
+      if (ts.trend.length) {
+        lines.push('| 조건 | 첫 구간 Focal | 마지막 구간 Focal | 변화 | 기울기(/s) |');
+        lines.push('| --- | --- | --- | --- | --- |');
+        ts.trend.forEach((row) => {
+          lines.push(`| ${mdCell(row.condition)} | ${mdCell(row.first_bin_focal_ratio, 3)} | ${mdCell(row.last_bin_focal_ratio, 3)} | ${mdCell(row.delta, 3)} | ${mdCell(row.slope_per_s, 4)} |`);
+        });
+        lines.push('');
+      }
+      lines.push(ts.note);
+    } else {
+      lines.push('_(시계열 분석 없음)_');
+    }
+    lines.push('');
+    lines.push('## 7. 공간 분산 · 스캔패스 (BCEA · NNI · 유사도)');
+    lines.push('');
+    const sp = bundle.spatial;
+    if (sp) {
+      lines.push('**BCEA — 시선 분산 타원 면적**');
+      lines.push('');
+      lines.push('| 조건 | recording | BCEA 68%(px²) | BCEA 95%(px²) | BCEA 68%(deg²) | BCEA 95%(deg²) |');
+      lines.push('| --- | --- | --- | --- | --- | --- |');
+      sp.bcea.by_condition.forEach((row) => {
+        lines.push(`| ${mdCell(row.condition)} | ${row.n_recordings} | ${mdCell(row.bcea_68_px2, 0)} | ${mdCell(row.bcea_95_px2, 0)} | ${mdCell(row.bcea_68_deg2, 2)} | ${mdCell(row.bcea_95_deg2, 2)} |`);
+      });
+      lines.push('');
+      lines.push('**NNI — 최근접 이웃 비율**');
+      lines.push('');
+      lines.push('| 조건 | recording | NNI | NNI(보정) | 관측 이웃(px) | 기대 이웃(px) |');
+      lines.push('| --- | --- | --- | --- | --- | --- |');
+      sp.nni.by_condition.forEach((row) => {
+        lines.push(`| ${mdCell(row.condition)} | ${row.n_recordings} | ${mdCell(row.nni, 3)} | ${mdCell(row.nni_edge_corrected, 3)} | ${mdCell(row.mean_nn_px, 1)} | ${mdCell(row.expected_nn_px, 1)} |`);
+      });
+      lines.push('');
+      lines.push('**스캔패스 문자열 유사도 — 조건 내 recording 쌍 평균**');
+      lines.push('');
+      lines.push('| 조건 | recording | 쌍 | 유사도(축약) | SD | 유사도(비축약) |');
+      lines.push('| --- | --- | --- | --- | --- | --- |');
+      sp.scanpath_similarity.forEach((row) => {
+        lines.push(`| ${mdCell(row.condition)} | ${row.n_recordings} | ${row.n_pairs} | ${mdCell(row.mean_similarity_collapsed, 3)} | ${mdCell(row.sd_similarity_collapsed, 3)} | ${mdCell(row.mean_similarity_uncollapsed, 3)} |`);
+      });
+      lines.push('');
+      lines.push(sp.note);
+    } else {
+      lines.push('_(공간 분석 없음)_');
+    }
+    lines.push('');
+    lines.push('## 8. 조건 간 비교 (기술통계 · Cohen\'s d)');
     lines.push('');
     const conditions = s.conditions;
     const metrics = [
@@ -2587,7 +3465,7 @@
       lines.push('_(조건이 2개 이상이어야 비교합니다)_');
     }
     lines.push('');
-    lines.push('## 7. 지표 정의 · 근거 · 경계');
+    lines.push('## 9. 지표 정의 · 근거 · 경계');
     lines.push('');
     lines.push('| 구분 | 지표 | 단위 | 수식 | 경계 |');
     lines.push('| --- | --- | --- | --- | --- |');
@@ -2601,7 +3479,7 @@
     lines.push('');
     Object.values(REFERENCES).forEach((ref) => lines.push(`- ${ref}`));
     lines.push('');
-    lines.push('## 8. 고지와 인용');
+    lines.push('## 10. 고지와 인용');
     lines.push('');
     lines.push('- 데이터: 합성 데모는 100% 자체 생성이며 실제 피험자 정보가 없습니다. 업로드한 파일은 브라우저 안에서만 처리됩니다.');
     lines.push('- 라이선스: MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University.');
@@ -2673,9 +3551,12 @@
       const { segments, pxPerDeg } = classifyIvt(state.frame, config, excluded);
       const participants = computeMetrics(state.frame, segments, aois, pxPerDeg);
       const transitions = computeTransitions(segments, aois, state.frame.screen);
+      const pupilSamples = state.frame.samples.filter((s) => s.valid && Number.isFinite(s.pupil));
+      const timeseries = v3TimeBins(segments, pupilSamples, aois, state.frame.screen, { nBins: 5, baselineMs: 500 });
+      const spatial = v3Spatial(segments, aois, state.frame.screen, pxPerDeg);
       const conditions = Array.from(new Set(participants.map((p) => p.condition)));
       const base = state.rgb.enabled ? baselineAnalysis(config, aois) : null;
-      state.analysis = { segments, participants, aois, conditions, pxPerDeg, config, base, excludedSize: excluded.size, transitions };
+      state.analysis = { segments, participants, aois, conditions, pxPerDeg, config, base, excludedSize: excluded.size, transitions, timeseries, spatial };
 
       $('resultCount').textContent = `${participants.length} recordings · ${segments.filter((s) => s.type === 'fixation').length.toLocaleString('ko-KR')} fixations`;
       const rgbNote = state.rgb.enabled
@@ -2689,6 +3570,8 @@
       renderStatsTable();
       renderParticipantsTable();
       renderTransitions();
+      renderTimeseries();
+      renderSpatial();
       renderPreviewSelectors();
       renderRgbSummary();
       renderRgbCompare(base, state.analysis);
@@ -3008,5 +3891,17 @@
     buildBundle,
     markdownReport,
     methodology: METHODOLOGY,
+    v3: {
+      kTable: v3KTable,
+      kSummary: v3KSummary,
+      timeBins: v3TimeBins,
+      bcea: v3Bcea,
+      bceaTable: v3BceaTable,
+      nni: v3Nni,
+      nniTable: v3NniTable,
+      similarity: v3Similarity,
+      interSubject: v3InterSubject,
+      spatial: v3Spatial,
+    },
   };
 })();

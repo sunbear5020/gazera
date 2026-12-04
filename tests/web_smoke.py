@@ -1,0 +1,286 @@
+"""Check that the browser workbench and gazera_core return the same numbers.
+
+The v0.3 numeric block in ``web/app.js`` is written between the markers::
+
+    /* ==== v0.3 math begin ==== ... */
+    /* ==== v0.3 math end ====== */
+
+and is deliberately free of DOM and application state, so this test can extract
+exactly that text, run it in QuickJS (a small embeddable JavaScript engine), and
+compare its output with the Python core on the same synthetic segments.
+
+Run directly (``python3 tests/web_smoke.py``) or through pytest; it is skipped
+when the ``quickjs`` module is not installed.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import gazera_core as gz  # noqa: E402
+
+APP_JS = ROOT / "web" / "app.js"
+BEGIN = "/* ==== v0.3 math begin"
+END = "/* ==== v0.3 math end"
+
+AOIS = [
+    {"name": "상단", "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.35},
+    {"name": "중앙", "x": 0.0, "y": 0.35, "w": 1.0, "h": 0.3},
+    {"name": "하단", "x": 0.0, "y": 0.65, "w": 1.0, "h": 0.35},
+]
+SCREEN = (1920.0, 1080.0)
+EDGES = [0, 1200, 2500, 4000, 6000]
+PX_PER_DEG = 36.0
+
+
+def v03_block() -> str:
+    """The self-contained v0.3 numeric block from web/app.js."""
+    text = APP_JS.read_text(encoding="utf-8")
+    start = text.index(BEGIN)
+    stop = text.index(END)
+    stop = text.index("\n", stop) + 1
+    return text[start:stop]
+
+
+def synthetic_segments() -> list[dict]:
+    """A deterministic fixation/saccade set with two conditions and two subjects."""
+    rng = np.random.default_rng(20260520)
+    segments: list[dict] = []
+    t = 0.0
+    for subject in ("S1", "S2"):
+        for condition, bias in (("도시숲", 0.28), ("도심 가로", 0.72)):
+            t = 0.0
+            for i in range(14):
+                duration = float(200 + rng.normal(0, 40))
+                x = float(np.clip(1920 * (bias + rng.normal(0, 0.12)), 20, 1900))
+                y = float(np.clip(1080 * (0.5 + rng.normal(0, 0.18)), 20, 1060))
+                segments.append(
+                    {
+                        "subject": subject,
+                        "trial": "T1",
+                        "condition": condition,
+                        "group": f"{subject}|T1|{condition}",
+                        "type": "fixation",
+                        "start": t,
+                        "end": t + duration,
+                        "duration": duration,
+                        "amplitude": 0.0,
+                        "cx": x,
+                        "cy": y,
+                    }
+                )
+                t += duration
+                amplitude = float(abs(rng.normal(3.0, 1.0)))
+                segments.append(
+                    {
+                        "subject": subject,
+                        "trial": "T1",
+                        "condition": condition,
+                        "group": f"{subject}|T1|{condition}",
+                        "type": "saccade",
+                        "start": t,
+                        "end": t + 40,
+                        "duration": 40.0,
+                        "amplitude": amplitude,
+                        "cx": x,
+                        "cy": y,
+                    }
+                )
+                t += 40
+    return segments
+
+
+def python_baseline(segments: list[dict]) -> dict:
+    # the web segments use short keys (start/duration/cx/cy); the core expects the
+    # canonical I-VT segment columns, so map them explicitly here
+    frame = pd.DataFrame(
+        [
+            {
+                "subject": seg["subject"],
+                "trial": seg["trial"],
+                "condition": seg["condition"],
+                "type": seg["type"],
+                "start_ms": seg["start"],
+                "end_ms": seg["end"],
+                "duration_ms": seg["duration"],
+                "amplitude_deg": seg["amplitude"],
+                "center_x": seg["cx"],
+                "center_y": seg["cy"],
+            }
+            for seg in segments
+        ]
+    )
+    k = gz.coefficient_k_summary(frame)
+    bins = gz.time_bin_analysis(
+        frame, aois=AOIS, screen=SCREEN, bin_edges_ms=EDGES, baseline_ms=500.0
+    )
+    spatial = gz.spatial_scanpath_analysis(
+        frame, AOIS, screen=SCREEN, px_per_deg=PX_PER_DEG
+    )
+    return {
+        "k": {
+            "n_pairs": k["n_pairs"],
+            "n_defined": k["n_defined"],
+            "mean_k": k["mean_k"],
+            "focal_ratio": k["focal_ratio"],
+            "ambient_ratio": k["ambient_ratio"],
+            "label": k["label"],
+        },
+        "bins": bins.bins.to_dict(orient="records"),
+        "trend": bins.trend,
+        "bcea": spatial.bcea_by_condition.to_dict(orient="records"),
+        "nni": spatial.nni_by_condition.to_dict(orient="records"),
+        "similarity": spatial.similarity.to_dict(orient="records"),
+    }
+
+
+def js_result(segments: list[dict]) -> dict:
+    quickjs = pytest.importorskip("quickjs")
+    context = quickjs.Context()
+    payload = json.dumps({"segments": segments, "aois": AOIS, "screen": list(SCREEN), "edges": EDGES, "pxPerDeg": PX_PER_DEG})
+    script = f"""
+    const __INPUT = {payload};
+    const out = {{}};
+    out.k = v3KSummary(__INPUT.segments);
+    const ts = v3TimeBins(__INPUT.segments, [], __INPUT.aois, {{ w: __INPUT.screen[0], h: __INPUT.screen[1] }}, {{ binEdges: __INPUT.edges, baselineMs: 500 }});
+    out.bins = ts.bins;
+    out.trend = ts.trend;
+    const sp = v3Spatial(__INPUT.segments, __INPUT.aois, {{ w: __INPUT.screen[0], h: __INPUT.screen[1] }}, __INPUT.pxPerDeg);
+    out.bcea = sp.bcea.by_condition;
+    out.nni = sp.nni.by_condition;
+    out.similarity = sp.scanpath_similarity;
+    __RESULT = JSON.stringify(out);
+    """
+    context.eval(v03_block())
+    context.eval(script)
+    return json.loads(context.get("__RESULT"))
+
+
+def _close(a, b, tol=1e-6) -> bool:
+    def missing(value) -> bool:
+        if value is None:
+            return True
+        try:
+            return math.isnan(float(value))
+        except (TypeError, ValueError):
+            return False
+
+    if missing(a) or missing(b):
+        return missing(a) and missing(b)
+    try:
+        fa, fb = float(a), float(b)
+    except (TypeError, ValueError):
+        return a == b
+    return abs(fa - fb) <= tol * max(1.0, abs(fa), abs(fb))
+
+
+def _index(rows: list[dict], key: str) -> dict:
+    return {f"{row.get(key)}|{row.get('bin', '')}": row for row in rows}
+
+
+def test_v03_block_is_present_and_parses():
+    block = v03_block()
+    assert "function v3KSummary" in block
+    assert "function v3TimeBins" in block
+    assert "document" not in block and "window" not in block
+
+
+def test_web_js_matches_python_core():
+    segments = synthetic_segments()
+    python = python_baseline(segments)
+    web = js_result(segments)
+
+    for key in ("n_pairs", "n_defined"):
+        assert web["k"][key] == python["k"][key], key
+    assert web["k"]["label"] == python["k"]["label"]
+    for key in ("mean_k", "focal_ratio", "ambient_ratio"):
+        assert _close(web["k"][key], python["k"][key]), key
+
+    py_bins = _index(python["bins"], "condition")
+    js_bins = _index(web["bins"], "condition")
+    assert set(py_bins) == set(js_bins)
+    for key, py_row in py_bins.items():
+        js_row = js_bins[key]
+        for field in ("fixation_count", "fixation_mean_ms", "saccade_amplitude_mean_deg", "k_mean", "focal_ratio"):
+            assert _close(js_row[field], py_row[field]), f"{key} {field}: {js_row[field]} vs {py_row[field]}"
+        for field in py_row:
+            if field.startswith("aoi_") and field.endswith("_dwell_ratio"):
+                assert _close(js_row[field], py_row[field]), f"{key} {field}"
+
+    py_bcea = _index(python["bcea"], "condition")
+    js_bcea = _index(web["bcea"], "condition")
+    assert set(py_bcea) == set(js_bcea)
+    for key, py_row in py_bcea.items():
+        for field in ("bcea_68_px2", "bcea_95_px2", "bcea_68_deg2", "bcea_95_deg2"):
+            assert _close(js_bcea[key][field], py_row[field], 1e-9), f"{key} {field}"
+
+    py_nni = _index(python["nni"], "condition")
+    js_nni = _index(web["nni"], "condition")
+    assert set(py_nni) == set(js_nni)
+    for key, py_row in py_nni.items():
+        for field in ("nni", "nni_edge_corrected", "mean_nn_px", "expected_nn_px"):
+            assert _close(js_nni[key][field], py_row[field], 1e-9), f"{key} {field}"
+
+    py_sim = _index(python["similarity"], "condition")
+    js_sim = _index(web["similarity"], "condition")
+    assert set(py_sim) == set(js_sim)
+    for key, py_row in py_sim.items():
+        for field in ("n_pairs", "mean_similarity_collapsed", "mean_similarity_uncollapsed"):
+            assert _close(js_sim[key][field], py_row[field], 1e-9), f"{key} {field}"
+
+    py_trend = {row["condition"]: row for row in python["trend"]}
+    js_trend = {row["condition"]: row for row in web["trend"]}
+    assert set(py_trend) == set(js_trend)
+    for key, py_row in py_trend.items():
+        for field in ("first_bin_focal_ratio", "last_bin_focal_ratio", "delta", "slope_per_s"):
+            assert _close(js_trend[key][field], py_row[field]), f"{key} {field}"
+
+
+def test_web_helpers_match_python_helpers():
+    quickjs = pytest.importorskip("quickjs")
+    context = quickjs.Context()
+    context.eval(v03_block())
+    context.eval(
+        """
+        const xs = [], ys = [];
+        let seed = 7;
+        const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+        for (let i = 0; i < 60; i++) { xs.push(900 + rand() * 200); ys.push(500 + rand() * 120); }
+        __BCEA = v3Bcea(xs, ys, 0.68, 36).area_px2;
+        __NNI = v3Nni(xs, ys, 1920*1080, 2*(1920+1080)).nni;
+        __SIM = v3Similarity(['A','A','B','C'], ['A','B','B','C']);
+        __RESULT = JSON.stringify({ bcea: __BCEA, nni: __NNI, sim: __SIM, xs, ys });
+        """
+    )
+    result = json.loads(context.get("__RESULT"))
+    assert _close(result["bcea"], gz.bcea(result["xs"], result["ys"], level=0.68, px_per_deg=36)["area_px2"], 1e-9)
+    assert _close(
+        result["nni"],
+        gz.nearest_neighbor_index(
+            result["xs"], result["ys"], area=1920 * 1080, perimeter=2 * (1920 + 1080)
+        )["nni"],
+        1e-9,
+    )
+    assert _close(result["sim"], gz.scanpath_similarity(["A", "A", "B", "C"], ["A", "B", "B", "C"]))
+
+
+if __name__ == "__main__":
+    segments = synthetic_segments()
+    py = python_baseline(segments)
+    web = js_result(segments)
+    print("Python:", json.dumps(py["k"], ensure_ascii=False))
+    print("Web   :", json.dumps(web["k"], ensure_ascii=False))
+    test_v03_block_is_present_and_parses()
+    test_web_js_matches_python_core()
+    test_web_helpers_match_python_helpers()
+    print("web_smoke: OK — JS and Python agree")

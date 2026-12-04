@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 from .exporter import export_csv, export_excel, export_json, export_markdown
 from .pipeline import AnalysisConfig, analyze_file
@@ -21,6 +22,12 @@ from .stimulus import parse_colors
 from .synthetic import SyntheticConfig, write_dataset
 from .ivt import IVTConfig
 from . import __version__
+
+
+def _fmt_num(value: Any, spec: str) -> str:
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)):
+        return format(float(value), spec)
+    return "—"
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -78,6 +85,28 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="MS",
         help="video frame sampling interval in ms (default 200)",
     )
+    analyze.add_argument(
+        "--time-bins",
+        type=int,
+        default=5,
+        metavar="N",
+        help="equal time bins over the longest recording when --bin-edges is not given (default 5)",
+    )
+    analyze.add_argument(
+        "--bin-edges",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="MS",
+        help="explicit time-bin edges in ms from the recording start, e.g. 0 2000 5000 10000",
+    )
+    analyze.add_argument(
+        "--pupil-baseline",
+        type=float,
+        default=500.0,
+        metavar="MS",
+        help="pupil baseline window in ms (default 500; 0 uses the first time bin)",
+    )
     analyze.add_argument("--json", action="store_true", help="also print the JSON report to stdout")
     analyze.add_argument(
         "--no-markdown",
@@ -126,6 +155,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             rgb_tolerance=args.rgb_tolerance,
             stimulus_offset_ms=args.stimulus_offset,
             rgb_frame_bucket_ms=args.rgb_frame_bucket,
+            time_bins=args.time_bins,
+            bin_edges_ms=args.bin_edges,
+            pupil_baseline_ms=args.pupil_baseline or None,
         )
         result = analyze_file(
             args.file,
@@ -184,6 +216,43 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"{pooled['stationary_entropy_bits']:.3f} bits · transition entropy "
                 f"{pooled['transition_entropy_bits']:.3f} bits"
             )
+        if result.timeseries is not None:
+            k = result.timeseries.k
+            focal = k.get("focal_ratio")
+            ambient = k.get("ambient_ratio")
+            focal_text = f"{focal:.1%}" if isinstance(focal, float) and math.isfinite(focal) else "—"
+            ambient_text = f"{ambient:.1%}" if isinstance(ambient, float) and math.isfinite(ambient) else "—"
+            print(
+                f"Coefficient K: {k.get('label')} · focal {focal_text} · ambient {ambient_text} "
+                f"({k.get('n_pairs', 0)} pairs, {k.get('n_defined', 0)} with K)"
+            )
+            print(
+                "Time bins (ms): " + " · ".join(f"{edge:g}" for edge in result.timeseries.edges)
+            )
+        if result.spatial is not None:
+            bcea = result.spatial.bcea_by_condition
+            nni = result.spatial.nni_by_condition
+            if not bcea.empty:
+                row = bcea.iloc[0]
+                label = row.get("condition", "all")
+                print(
+                    f"BCEA ({label}) 68%: {_fmt_num(row.get('bcea_68_px2'), ',.0f')} px² · "
+                    f"95%: {_fmt_num(row.get('bcea_95_px2'), ',.0f')} px²"
+                )
+            if not nni.empty:
+                row = nni.iloc[0]
+                print(
+                    f"NNI: {_fmt_num(row.get('nni'), '.3f')} "
+                    f"(edge-corrected {_fmt_num(row.get('nni_edge_corrected'), '.3f')})"
+                )
+            sim = result.spatial.similarity
+            if not sim.empty:
+                row = sim.iloc[0]
+                print(
+                    f"Scanpath similarity: "
+                    f"{_fmt_num(row.get('mean_similarity_collapsed'), '.3f')} "
+                    f"(collapsed, {int(row.get('n_pairs', 0))} pairs)"
+                )
         print(f"Excel: {workbook}")
         if markdown_path is not None:
             print(f"Markdown: {markdown_path}")

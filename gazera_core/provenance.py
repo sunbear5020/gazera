@@ -31,7 +31,7 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional
 
 #: Version of the result bundle this provenance block describes.
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"
 
 BOUNDARIES: Dict[str, Dict[str, str]] = {
     "measured": {
@@ -57,6 +57,30 @@ REFERENCES: Dict[str, Dict[str, Optional[str]]] = {
     "krejtz2014": {
         "citation": "Krejtz, K., Szmidt, T., Duchowski, A. T., & Krejtz, I. (2014). Entropy-based statistical analysis of eye movement transitions. Proceedings of ETRA '14, 159–166.",
         "doi": "10.1145/2578153.2578176",
+    },
+    "krejtz2016": {
+        "citation": "Krejtz, K., Duchowski, A. T., Krejtz, I., Szarkowska, A., & Kopacz, A. (2016). Discerning ambient/focal attention with coefficient K. ACM Transactions on Applied Perception, 13(3), Article 11, 1–20.",
+        "doi": "10.1145/2896452",
+    },
+    "steinman1965": {
+        "citation": "Steinman, R. M. (1965). Effect of target size, luminance, and color on monocular fixation. Journal of the Optical Society of America, 55(9), 1158–1165.",
+        "doi": "10.1364/JOSA.55.001158",
+    },
+    "timberlake2005": {
+        "citation": "Timberlake, G. T., Sharma, M. K., Grose, S. A., Gobert, D. V., Gauch, J. M., & Maino, J. H. (2005). Retinal location of the preferred retinal locus relative to the fovea in scanning laser ophthalmoscope images. Optometry and Vision Science, 82(3), 177–185.",
+        "doi": "10.1097/01.opx.0000156311.49058.c8",
+    },
+    "clark1954": {
+        "citation": "Clark, P. J., & Evans, F. C. (1954). Distance to nearest neighbor as a measure of spatial relationships in populations. Ecology, 35(4), 445–453.",
+        "doi": "10.2307/1931034",
+    },
+    "dinocera2007": {
+        "citation": "Di Nocera, F., Camilli, M., & Terenzi, M. (2007). A random glance at the flight deck: Pilots' scanning strategies and the real-time assessment of mental workload. Journal of Cognitive Engineering and Decision Making, 1(3), 271–285.",
+        "doi": "10.1518/155534307X255627",
+    },
+    "cristino2010": {
+        "citation": "Cristino, F., Mathôt, S., Theeuwes, J., & Gilchrist, I. D. (2010). ScanMatch: A novel method for comparing fixation sequences. Behavior Research Methods, 42(3), 692–700.",
+        "doi": "10.3758/BRM.42.3.692",
     },
     "duchowski2017": {
         "citation": "Duchowski, A. T. (2017). Eye Tracking Methodology: Theory and Practice (3rd ed.). Springer.",
@@ -105,6 +129,8 @@ GROUPS: Dict[str, str] = {
     "ivt": "응시·도약 (I-VT)",
     "aoi": "관심영역 (AOI)",
     "transition": "AOI 전이·시선 엔트로피",
+    "timeseries": "시계열 역학 (K·시간창)",
+    "spatial": "공간 분산·스캔패스",
     "statistics": "통계 검정",
 }
 
@@ -311,6 +337,90 @@ METHODOLOGY: Dict[str, Dict[str, Any]] = dict(
             "전이 수가 적으면 과소평가됩니다. 정규화 값은 정의된 AOI 수 k로 나눈 참고치이며(k ≤ 1이면 0), 서로 다른 AOI 설계의 비교에는 이 값을 씁니다.",
             formula="H_t = Σ π_i · (−Σ_j p_ij log2 p_ij)",
             reference="krejtz2014",
+        ),
+        # ------------------------------------------------------------ timeseries
+        _record(
+            "coefficient_k",
+            "K-계수 (Ambient/Focal)",
+            "timeseries",
+            "SD units",
+            "K > 0은 Focal(긴 응시 뒤 짧은 도약), K < 0은 Ambient(짧은 응시 뒤 긴 도약)으로 읽는 해석 지표입니다. z-score는 recording 안에서 계산하므로 참가자 간 절대 응시시간 차이는 사라지지만, I-VT 임계값·최소 응시시간이 다르면 K도 달라집니다. 고정–도약 쌍이 3개 미만이거나 분산이 0이면 NaN입니다. 한 recording 전체에서 평균 K는 z-score의 합이 0이므로 구조적으로 0에 가까워, 평균보다 Focal 비율과 시간창별 추이로 읽습니다.",
+            formula="K_i = z(d_i) − z(a_i+1), z는 recording 내 z-score(표본 SD)",
+            reference="krejtz2016",
+            note="Krejtz et al., 2016",
+        ),
+        _record(
+            "focal_ratio",
+            "Focal 비율",
+            "timeseries",
+            "0–1",
+            "K가 정의된 쌍 중 K > 0의 비율입니다. 쌍이 적으면 0이나 1로 튀므로 탐색적으로만 읽고, K 평균과 함께 봅니다.",
+            formula="n(K > 0) / n(K 정의됨)",
+            reference="krejtz2016",
+            note="Krejtz et al., 2016",
+        ),
+        _record(
+            "time_bin",
+            "시간창 지표 (Time-Bin)",
+            "timeseries",
+            "ms · degree · mm",
+            "recording 시작 기준으로 나눈 구간별 값입니다. 구간이 짧으면 응시·도약 수가 적어 평균이 불안정하고, 마지막 구간은 기록 길이에 따라 비어 있을 수 있습니다. 고정 지속시간·도약 진폭·K는 구간에서 시작한 구간으로 배정합니다.",
+            formula="bin = [edge_k, edge_k+1) · fixation_mean_ms · saccade_amplitude_deg · K mean · AOI dwell ratio",
+            reference="krejtz2016",
+            note="0–2 s · 2–5 s · 5–10 s 또는 균등 N구간",
+        ),
+        _record(
+            "pupil_delta_mm",
+            "기준선 보정 동공 변화 (Δpupil)",
+            "timeseries",
+            "mm",
+            "구간 평균 동공 지름에서 기준선(기본 첫 500 ms, 없으면 첫 구간) 평균을 뺀 값입니다. 조도·거리·깜빡임의 영향을 통제하지 않으므로 인지 부하의 증거가 아니라 추이로만 읽습니다. 동공 열이 없으면 NaN입니다.",
+            formula="Δpupil = mean(pupil in bin) − mean(pupil in baseline)",
+            reference="holmqvist2011",
+            note="동공 지름(mm) · 유효 샘플만",
+        ),
+        # --------------------------------------------------------------- spatial
+        _record(
+            "bcea",
+            "시선 분산 타원 면적 (BCEA)",
+            "spatial",
+            "px² · deg²",
+            "고정 중심점의 분산이 정규분포라고 가정한 타원 면적입니다. 응시 수가 적거나 한 점에 몰리면 과소·과대평가되고, 68%(1σ)와 95%(2σ) 중 어느 수준인지 항상 함께 읽어야 합니다. deg²는 px/deg 추정치에 비례해 달라집니다.",
+            formula="BCEA = 2πkσ_xσ_y√(1−ρ²), k = −ln(1−P), P = 0.68 · 0.95",
+            reference="steinman1965",
+            note="Timberlake et al., 2005 병기",
+        ),
+        _record(
+            "nni",
+            "최근접 이웃 비율 (NNI)",
+            "spatial",
+            "ratio",
+            "고정 점 분포가 군집인지(R < 1), 무작위인지(≈1), 균등한지(> 1)를 화면 전체를 기준 영역으로 계산합니다. 기준 영역을 바꾸면 값이 달라지고, 테두리에 가까운 응시가 많으면 군집 쪽으로 치우치므로 Donnelly 보정값을 함께 봅니다.",
+            formula="R = d̄_obs / d̄_exp, d̄_exp = 0.5√(A/n)",
+            reference="clark1954",
+            note="Di Nocera et al., 2007 응용 · 테두리 보정 병기",
+        ),
+        _record(
+            "scanpath_similarity",
+            "스캔패스 문자열 유사도",
+            "spatial",
+            "0–1",
+            "AOI 방문 문자열 두 개의 정규화 편집거리입니다. 응시가 적으면 짧은 문자열이 우연히 일치해 값이 높아지므로 탐색적으로만 읽습니다. 연속 동일 AOI를 축약하면 방문 순서를, 축약하지 않으면 머문 시간 비중까지 반영합니다.",
+            kind="exploratory",
+            formula="similarity = 1 − Levenshtein(a, b) / max(|a|, |b|)",
+            reference="cristino2010",
+            note="Cristino et al., 2010 / ScanMatch 계열",
+        ),
+        _record(
+            "inter_subject_consistency",
+            "피험자 간 스캔패스 일치도",
+            "spatial",
+            "0–1",
+            "같은 조건 recording 사이의 모든 쌍 유사도 평균입니다. 쌍 수가 적으면(recording 2–3개) 평균 하나가 전체를 대표하므로, 값보다 쌍 수와 함께 읽습니다.",
+            kind="exploratory",
+            formula="mean over pairs (i<j) of scanpath_similarity(seq_i, seq_j)",
+            reference="cristino2010",
+            note="조건 내 비교",
         ),
         # --------------------------------------------------------- statistics
         _record(

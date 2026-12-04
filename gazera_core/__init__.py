@@ -47,6 +47,18 @@ from .metrics import (
     transition_matrix,
 )
 from .pipeline import AnalysisConfig, AnalysisResult, analyze, analyze_file
+from .scanpath import (
+    BCEA_LEVELS,
+    SpatialScanpath,
+    bcea,
+    bcea_table,
+    inter_subject_similarity,
+    levenshtein,
+    nearest_neighbor_index,
+    nni_table,
+    scanpath_similarity,
+    spatial_scanpath_analysis,
+)
 from .stats import (
     analyze_comparisons,
     compare_many_groups,
@@ -66,8 +78,16 @@ from .stimulus import (
     parse_colors,
 )
 from .synthetic import CONDITIONS, SyntheticConfig, generate_dataset, generate_rows, write_dataset
+from .timeseries import (
+    DEFAULT_BIN_EDGES,
+    TimeBinAnalysis,
+    ambient_focal_trend,
+    coefficient_k_summary,
+    coefficient_k_table,
+    time_bin_analysis,
+)
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __license__ = "MIT"
 
 from . import cli  # noqa: E402  (CLI entry: python -m gazera_core)
@@ -76,9 +96,11 @@ __all__ = [
     "AOI",
     "AnalysisConfig",
     "AnalysisResult",
+    "BCEA_LEVELS",
     "CANONICAL_FIELDS",
     "CONDITIONS",
     "CleaningAction",
+    "DEFAULT_BIN_EDGES",
     "DEFAULT_DVS",
     "GazeData",
     "IVTConfig",
@@ -86,17 +108,24 @@ __all__ = [
     "QualityReport",
     "RGBFilterConfig",
     "RGBFilterReport",
+    "SpatialScanpath",
     "Stimulus",
     "SyntheticConfig",
+    "TimeBinAnalysis",
     "TransitionAnalysis",
+    "ambient_focal_trend",
     "analyze",
     "analyze_comparisons",
     "analyze_file",
     "aoi_metrics",
     "aoi_transition_analysis",
     "apply_rgb_exclusion",
+    "bcea",
+    "bcea_table",
     "classify_ivt",
     "clean_gaze",
+    "coefficient_k_summary",
+    "coefficient_k_table",
     "compare_many_groups",
     "compare_paired",
     "compare_two_groups",
@@ -117,11 +146,15 @@ __all__ = [
     "generate_dataset",
     "generate_rows",
     "holm_correction",
+    "inter_subject_similarity",
+    "levenshtein",
     "load_gaze",
     "load_gaze_bytes",
     "markdown_report",
     "methodology_frame",
+    "nearest_neighbor_index",
     "normalise_aois",
+    "nni_table",
     "provenance",
     "normality_table",
     "open_stimulus",
@@ -130,7 +163,10 @@ __all__ = [
     "quality_report",
     "saccade_summary",
     "sample_rate_hz",
+    "scanpath_similarity",
+    "spatial_scanpath_analysis",
     "subject_metrics",
+    "time_bin_analysis",
     "to_jsonable",
     "transition_matrix",
     "write_dataset",
