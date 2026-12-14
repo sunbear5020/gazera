@@ -3996,8 +3996,9 @@
         const dci = Number.isFinite(row.cohens_d_ci_low)
           ? `[${mdCell(row.cohens_d_ci_low, 2)}, ${mdCell(row.cohens_d_ci_high, 2)}]`
           : '—';
+        const pText = (v) => (!Number.isFinite(v) ? '—' : v < 0.001 ? '<0.001' : mdCell(v, 4));
         lines.push(
-          `| ${mdCell(row.label)} | ${mdCell(row.mean_a, digits)}${row.unit} | ${mdCell(row.mean_b, digits)}${row.unit} | ${diff}${row.unit} ${ci} | ${dText} ${dci} | ${mdCell(row.p, 4)} | ${mdCell(row.p_adj, 4)} |`
+          `| ${mdCell(row.label)} | ${mdCell(row.mean_a, digits)}${row.unit} | ${mdCell(row.mean_b, digits)}${row.unit} | ${diff}${row.unit} ${ci} | ${dText} ${dci} | ${pText(row.p)} | ${pText(row.p_adj)} |`
         );
       });
       lines.push('');
