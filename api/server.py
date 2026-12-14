@@ -9,7 +9,11 @@ Endpoints
 GET  /api/health    service metadata and licence notice
 GET  /api/sample    synthetic demo dataset (TSV) for quick tests
 POST /api/analyze   multipart upload + optional mapping/config JSON -> results
-POST /api/export    same input, returns xlsx / csv / json attachment
+POST /api/export    same input, returns xlsx / csv / json / md attachment
+
+Publication figures (SVG + 600 dpi PNG) are written by the CLI and the Python
+API (``gazera_core.figures``); the web workbench draws and downloads its own from
+the same numbers.
 
 This server is a thin wrapper around ``gazera_core``; the analysis rules live in
 the package so the web workbench and the API cannot drift apart in definition.
@@ -151,6 +155,10 @@ def health() -> dict[str, Any]:
             "nni",
             "scanpath_similarity",
             "statistics",
+            "holm_p_adj",
+            "effect_size_ci",
+            "bootstrap_ci",
+            "figure_export",
             "rgb_exclusion",
             "markdown_report",
         ],
@@ -249,5 +257,26 @@ def root() -> dict[str, Any]:
             "config": ["time_bins", "bin_edges_ms", "pupil_baseline_ms"],
         },
         "spatial": {"result_keys": ["spatial.bcea", "spatial.nni", "spatial.scanpath_similarity"]},
+        "statistics": {
+            "columns": [
+                "p",
+                "p_adj",
+                "family_size",
+                "reject_holm",
+                "mean_diff_ci_low",
+                "mean_diff_ci_high",
+                "effect_size_ci_low",
+                "effect_size_ci_high",
+                "mean_diff_ci_method",
+                "effect_size_ci_method",
+            ],
+            "bootstrap": {"reps": 2000, "seed": 5020, "method": "percentile"},
+        },
+        "figures": {
+            "module": "gazera_core.figures",
+            "names": ["heatmap_bcea", "scanpath", "timeseries"],
+            "formats": ["svg", "png"],
+            "default_dpi": 600,
+        },
         "notices": NOTICE,
     }

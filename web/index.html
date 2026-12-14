@@ -10,7 +10,7 @@
 <meta property="og:description" content="Clean-room, vendor-neutral eye-tracking analytics. 100% in-browser, MIT licensed, FEI · HEL Lab.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://sunbear5020.github.io/gazera/">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23FAF9F5' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23D97757'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -42,7 +42,7 @@
       <a href="#python">Python 엔진</a>
       <a href="#license">라이선스</a>
     </nav>
-    <span class="header-pill"><b>MIT</b> · v0.3.0 Core</span>
+    <span class="header-pill"><b>MIT</b> · v0.4.0 Core</span>
   </div>
 </header>
 
@@ -331,18 +331,18 @@
         <div class="card-head">
           <div>
             <h2 class="card-title">조건 간 비교</h2>
-            <p class="card-desc">기술통계와 차이 · 효과크기(Cohen's d)</p>
+            <p class="card-desc">기술통계 · 평균차 95% CI · 효과크기와 95% CI · Holm 보정 p</p>
           </div>
         </div>
         <div class="table-wrap">
           <table class="data" id="statsTable">
             <thead>
-              <tr><th>지표</th><th class="num">도시숲</th><th class="num">도심 가로</th><th class="num">d</th></tr>
+              <tr><th>지표</th><th class="num">A</th><th class="num">B</th><th class="num">Δ [95% CI]</th><th class="num">d [95% CI]</th><th class="num">p</th><th class="num">p_adj</th></tr>
             </thead>
-            <tbody><tr><td colspan="4" style="color:#6b6a66">—</td></tr></tbody>
+            <tbody><tr><td colspan="7" style="color:#6b6a66">—</td></tr></tbody>
           </table>
         </div>
-        <p class="table-note" id="statsNote">평균 ± 표준편차. d는 두 조건의 표준화 평균차입니다.</p>
+        <p class="table-note" id="statsNote">Δ는 평균차와 Welch t 95% 신뢰구간, d는 Cohen's d와 Hedges–Olkin 95% 구간, p_adj는 지표 전체에 대한 Holm–Bonferroni 보정값입니다.</p>
       </article>
     </div>
 
@@ -498,7 +498,7 @@
     <div class="section-head">
       <h2>Heatmap &amp; Scanpath</h2>
       <span class="count">GAZERA Visual 미리보기</span>
-      <p>Canvas로 그린 응시 밀도와 시선 이동 순서입니다.</p>
+      <p>Canvas로 그린 응시 밀도와 시선 이동 순서를 그대로 출판용 그림으로 내려받습니다. PNG는 2배 해상도로 다시 그립니다.</p>
     </div>
 
     <article class="card canvas-card">
@@ -515,6 +515,10 @@
         <div style="display:flex;gap:6px;align-items:center">
           <label for="previewSubject">참가자</label>
           <select id="previewSubject"></select>
+        </div>
+        <div class="dl-group" id="canvasDownloads">
+          <button class="dl-btn" type="button" id="dlSceneSvg" title="AOI·스캔패스는 벡터, 히트는 이미지로 저장">SVG</button>
+          <button class="dl-btn" type="button" id="dlScenePng" title="2배 해상도 PNG(2400×1350)로 저장">PNG 2×</button>
         </div>
         <span class="sub" style="margin-left:auto;font-size:11px;color:#6b6a66" id="canvasMeta">—</span>
       </div>
@@ -579,12 +583,12 @@
       </div>
       <div class="download">
         <h4>전체 보고서 · JSON</h4>
-        <p>품질·설정·세그먼트 요약·조건통계·전이·엔트로피·시계열(K·시간창)·공간(BCEA·NNI·유사도)·지표 정의를 담은 <code>schema_version 0.3.0</code> 보고서.</p>
+        <p>품질·설정·조건통계(p_adj·95% CI)·전이·엔트로피·시계열(K·시간창)·공간(BCEA·NNI·유사도)·지표 정의를 담은 <code>schema_version 0.4.0</code> 보고서.</p>
         <button class="btn secondary small" id="dlJson" type="button" disabled>JSON 다운로드</button>
       </div>
       <div class="download">
         <h4>분석 보고서 · Markdown</h4>
-        <p>데이터·품질·AOI·전이·엔트로피·시계열·공간·조건 비교·지표 정의를 담은 10장 리포트(.md).</p>
+        <p>데이터·품질·AOI·전이·엔트로피·시계열·공간·조건 비교(CI·p_adj)·그림 목록·지표 정의를 담은 리포트(.md).</p>
         <button class="btn secondary small" id="dlMd" type="button" disabled>Markdown 다운로드</button>
       </div>
       <div class="download">
@@ -599,7 +603,7 @@
   <section class="wrap" id="python">
     <div class="section-head">
       <h2>Python 엔진으로 이어서</h2>
-      <span class="count">GAZERA Core 0.3.0</span>
+      <span class="count">GAZERA Core 0.4.0</span>
       <p>웹은 미리보기, 최종 보고서는 엔진으로. 정의는 동일합니다.</p>
     </div>
     <div class="docs">
@@ -610,10 +614,12 @@ pip install -e .
 python -m gazera_core demo --out demo.tsv
 <span class="c"># 3) 분석 → Excel · JSON · CSV</span>
 python -m gazera_core analyze demo.tsv --out results
-<span class="c"># 4) 로컬 API</span>
+<span class="c"># 4) 출판용 그림(SVG · 600 dpi PNG)</span>
+python -m gazera_core analyze demo.tsv --out results --plots-dir figures
+<span class="c"># 5) 로컬 API</span>
 uvicorn api.server:app --port 8000</code></pre>
         <p class="table-note" style="margin-top:10px">
-          저장소 구조: <code>gazera_core/</code> (loader · cleaner · ivt · metrics · timeseries · scanpath · stats · exporter · synthetic · pipeline),
+          저장소 구조: <code>gazera_core/</code> (loader · cleaner · ivt · metrics · timeseries · scanpath · stats · figures · exporter · synthetic · pipeline),
           <code>api/server.py</code>, <code>tests/</code>.
         </p>
       </div>
@@ -624,9 +630,10 @@ uvicorn api.server:app --port 8000</code></pre>
         <li><b>metrics</b><span>응시 횟수·시간, 도약 빈도·진폭·속도, AOI 체류·방문·TTFF, AOI 전이행렬·시선 엔트로피</span></li>
         <li><b>timeseries</b><span>K-계수(Ambient/Focal), 시간창별 응시·도약·K·Δpupil·AOI 체류 추이</span></li>
         <li><b>scanpath</b><span>BCEA(68%·95%, px²·deg²), NNI(Clark–Evans), 스캔패스 문자열 유사도·피험자 간 일치도</span></li>
-        <li><b>stats</b><span>정규성 검정 후 t-test / Mann-Whitney / Wilcoxon, 효과크기, Holm 보정</span></li>
+        <li><b>stats</b><span>정규성 검정 후 t-test / Mann-Whitney / Wilcoxon, 효과크기, 평균차·효과크기 95% CI(해석적·부트스트랩), Holm 보정(p_adj)</span></li>
+        <li><b>figures</b><span>히트맵+BCEA, 스캔패스, 시간창 추이를 SVG·600 dpi PNG로 출력 (matplotlib 선택 의존성)</span></li>
         <li><b>provenance</b><span>지표·통계의 수식·단위·DOI·경계(measured/derived/exploratory)</span></li>
-        <li><b>exporter</b><span>Excel 다중 시트(+Methodology) · CSV · JSON(0.3.0) · Markdown 보고서</span></li>
+        <li><b>exporter</b><span>Excel 다중 시트(+Methodology) · CSV · JSON(0.4.0) · Markdown 보고서(그림 목록 포함)</span></li>
       </ul>
     </div>
   </section>
@@ -703,13 +710,13 @@ uvicorn api.server:app --port 8000</code></pre>
     </div>
     <div class="footer-bottom">
       <span>MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University</span>
-      <span>v0.3.0 · GAZERA Core · <a href="https://github.com/sunbear5020" style="color:inherit;text-decoration:none;border-bottom:1px solid #c9c5b8">sunbear5020</a></span>
+      <span>v0.4.0 · GAZERA Core · <a href="https://github.com/sunbear5020" style="color:inherit;text-decoration:none;border-bottom:1px solid #c9c5b8">sunbear5020</a></span>
     </div>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

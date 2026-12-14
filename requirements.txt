@@ -20,6 +20,10 @@ Pillow>=10.0
 # Without it the engine falls back to an ffmpeg executable on PATH.
 opencv-python-headless>=4.9
 
+# publication figures (SVG + high-resolution PNG).  Optional: without it the
+# engine runs fine and `--plots-dir` reports that figure export is unavailable.
+matplotlib>=3.7
+
 # local API
 fastapi>=0.110
 uvicorn>=0.29

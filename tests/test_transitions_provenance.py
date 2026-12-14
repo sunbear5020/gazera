@@ -30,7 +30,7 @@ def test_every_definition_has_a_boundary_and_reference():
 
 def test_methodology_bundle_is_serialisable():
     bundle = provenance.methodology_bundle()
-    assert bundle["schema_version"] == "0.3.0"
+    assert bundle["schema_version"] == provenance.SCHEMA_VERSION
     assert set(bundle["boundaries"]) == {"measured", "derived", "exploratory"}
     text = json.dumps(bundle, ensure_ascii=False)
     assert "Krejtz" in text and "10.1145/2578153.2578176" in text
@@ -145,8 +145,8 @@ def test_pipeline_reports_transitions_and_entropy(demo_data):
 def test_json_bundle_has_schema_version_and_methodology(demo_data):
     payload = gz.analyze(demo_data).to_dict()
     assert payload["schema"] == "gazera.result.v1"
-    assert payload["schema_version"] == "0.3.0"
-    assert payload["methodology"]["schema_version"] == "0.3.0"
+    assert payload["schema_version"] == gz.provenance.SCHEMA_VERSION
+    assert payload["methodology"]["schema_version"] == gz.provenance.SCHEMA_VERSION
     assert payload["transitions"]["pooled"]["n_transitions"] > 0
     assert payload["timeseries"]["k"]["n_pairs"] > 0
     assert payload["timeseries"]["bins"]
@@ -178,11 +178,11 @@ def test_markdown_report_and_export(tmp_path, demo_data):
     result = gz.analyze(demo_data)
     text = gz.markdown_report(result)
     assert text.startswith("# GAZERA 분석 보고서")
-    assert "schema_version 0.3.0" in text
+    assert f"schema_version {gz.provenance.SCHEMA_VERSION}" in text
     assert "## 5. AOI 전이와 시선 엔트로피" in text
     assert "## 6. 시계열 역학" in text
     assert "## 7. 공간 분산 · 스캔패스" in text
-    assert "## 9. 지표 정의 · 근거 · 경계" in text
+    assert "## 10. 지표 정의 · 근거 · 경계" in text
     assert "Krejtz et al., 2016" in text
     assert "Steinman" in text and "Clark" in text and "Cristino" in text
     assert "measured" in text and "exploratory" in text

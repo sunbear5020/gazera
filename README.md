@@ -9,7 +9,7 @@ Clean-room, vendor-neutral, **MIT-licensed** research software by
 - Web workbench (browser only, no install): <https://sunbear5020.github.io/gazera/>
 - Workbench source in this repository: [`web/`](web/) — the same files the live site serves
 - Python engine: this repository / this folder (`deploy/gazera/`)
-- Version: **0.3.0 (GAZERA Core)**
+- Version: **0.4.0 (GAZERA Core)**
 
 > GAZERA is an independent open-source project developed by FEI · HEL Lab
 > (Gyeongsang National University) under the MIT License. It is not affiliated
@@ -28,9 +28,23 @@ GAZERA는 **시선추적 장비에서 내보낸 표준 구분자 텍스트(CSV/T
 소프트웨어입니다. v0.2.0은 **AOI 전이행렬·시선 엔트로피**(Krejtz et al.,
 2014)와 **지표 정의·근거·경계(Methodology & Boundaries)**를 더했고, v0.3.0은
 **시계열 역학(Ambient vs Focal K-계수, 시간창 분석)**과 **공간 분산·스캔패스
-(BCEA · NNI · 스캔패스 문자열 유사도)**를 더했습니다.
+(BCEA · NNI · 스캔패스 문자열 유사도)**를 더했으며, **v0.4.0**은 논문에 바로
+넣는 **출판용 그림(SVG·600 dpi PNG)**과 **평균차·효과크기 95% 신뢰구간**,
+**Holm 다중비교 보정(`p_adj`)**을 더했습니다.
 측정·장비 제어 프로그램이 아니라, **이미 측정된 자료를 연구 목적에 맞게 다시
 분석하는 엔진**입니다.
+
+### v0.4.0에서 달라진 것
+
+| 항목 | 내용 |
+| --- | --- |
+| 출판용 그림 | `gazera_core/figures.py` — **히트맵 + BCEA 68%/95% 타원**, **스캔패스(번호·도약 경로·AOI 상자)**, **시간창별 K·Δpupil 추이**를 **SVG + 600 dpi PNG**로 저장 (`--plots-dir`) |
+| 신뢰구간 | 평균차는 Welch–Satterthwaite t 95% 구간(순위 검정은 백분위 부트스트랩), Cohen's d는 Hedges & Olkin 95% 구간 + 고정 시드 부트스트랩(B=2000, seed=5020) |
+| 다중비교 | Holm–Bonferroni 보정 p를 `p_adj`로 고정하고 `family_size`(검정군 크기)·`reject_holm`을 표에 함께 기록 |
+| Excel/JSON/Markdown | 통계 시트에 `p_adj`·CI 열, JSON `schema_version 0.4.0`(CI·family_size), Markdown 9장에 그림 목록 |
+| CLI | `--plots-dir DIR --plot-format svg,png --plot-dpi 600 --plot-subject --plot-condition` |
+| 웹 워크벤치 | 비교표에 **Δ [95% CI] · d [95% CI] · p · p_adj**, 차트·히트맵·스캔패스 패널에 **SVG / PNG 내려받기** 버튼, v0.4 표기 |
+| 출처 | `holm_bonferroni_p_adj`·`mean_diff_ci`·`effect_size_ci`·`bootstrap_ci`·`heatmap_bcea_figure`·`scanpath_figure`·`figure_export` 7지표 + Holm 1979 · Efron 1979 · Cumming & Finch 2001 · Hedges & Olkin 1985 |
 
 ### v0.3.0에서 달라진 것
 
@@ -85,8 +99,11 @@ pip install -r requirements.txt
 # 1) 합성 데모 데이터 생성 (도시숲 vs 도심 가로)
 python -m gazera_core demo --out demo.tsv
 
-# 2) 분석 → Excel(.xlsx 다중 시트) · JSON · CSV
+# 2) 분석 → Excel(.xlsx 다중 시트) · JSON · CSV · Markdown
 python -m gazera_core analyze demo.tsv --out results
+
+# 2-1) 출판용 그림(SVG + 600 dpi PNG): 히트맵+BCEA · 스캔패스 · 시간창 추이
+python -m gazera_core analyze demo.tsv --out results --plots-dir figures
 
 # 3) 로컬 API
 uvicorn api.server:app --reload --port 8000
@@ -131,9 +148,10 @@ CSV/TSV ──▶ loader ──▶ cleaner ──▶ ivt ──▶ metrics ─�
 | `gazera_core/metrics.py` | 응시 횟수·총/평균/중앙 시간, 도약 빈도·진폭·속도, AOI 체류시간·방문횟수·TTFF, AOI 전이행렬·정지/전이 엔트로피 |
 | `gazera_core/timeseries.py` | K-계수(Ambient/Focal), 시간창(Time-Bin)별 응시·도약·K·Δpupil·AOI 체류 추이, Focal 비율 트렌드 |
 | `gazera_core/scanpath.py` | BCEA(68%/95%, px²/deg²), NNI(Clark–Evans, 테두리 보정), 스캔패스 문자열 편집 유사도·피험자 간 일치도 |
-| `gazera_core/stats.py` | 기술통계, 정규성(Shapiro-Wilk) 후 t-test/Mann-Whitney/Wilcoxon/ANOVA/Kruskal-Wallis, 효과크기, Holm 보정 |
+| `gazera_core/stats.py` | 기술통계, 정규성(Shapiro-Wilk) 후 t-test/Mann-Whitney/Wilcoxon/ANOVA/Kruskal-Wallis, 효과크기, 평균차·효과크기 95% CI(해석적·부트스트랩), Holm 보정(`p_adj`) |
+| `gazera_core/figures.py` | 출판용 그림 — 히트맵+BCEA, 스캔패스, 시간창 추이를 SVG·고해상도 PNG로 (matplotlib 선택 의존성) |
 | `gazera_core/provenance.py` | 지표·통계의 수식·단위·참고문헌(DOI)·경계(`measured`/`derived`/`exploratory`) |
-| `gazera_core/exporter.py` | Excel 다중 시트(+`Methodology`), CSV(UTF-8 BOM), JSON(`schema_version 0.3.0`), Markdown 보고서 |
+| `gazera_core/exporter.py` | Excel 다중 시트(+`Methodology`, `p_adj`·CI 열), CSV(UTF-8 BOM), JSON(`schema_version 0.4.0`), Markdown 보고서(그림 목록) |
 | `gazera_core/synthetic.py` | 100 % 합성 시선 데이터 생성기 (도시숲 vs 도심 가로, 정답 라벨 포함) |
 | `gazera_core/stimulus.py` | 자극 이미지(정지)·동영상의 RGB 제외 필터 — 좌표별 픽셀 색을 읽어 특정 색 위의 시선을 제외 |
 | `gazera_core/pipeline.py` | 위 전 과정을 하나로 묶는 `analyze()` / `analyze_file()` |
@@ -244,9 +262,12 @@ print(result.rgb_filter.to_dict())   # 제외 건수·비율·색상별 집계·
   **Scanpath similarity**, Fixation by condition, Saccade by condition, **Methodology**
   (+ 자극 RGB 제외를 쓰면 `RGB filter` 시트)
 - `results/<파일명>_gazera.json` — 전체 보고서 (웹/API와 동일 스키마 `gazera.result.v1` +
-  `schema_version: "0.3.0"` + `methodology` 블록)
+  `schema_version: "0.4.0"` + `methodology` 블록)
+- `figures/gazera_*.svg` · `figures/gazera_*.png` — `--plots-dir`을 주면 히트맵+BCEA, 스캔패스,
+  시간창 추이를 SVG(벡터 글자)와 PNG(기본 600 dpi)로 저장
 - `results/<파일명>_gazera.md` — **Markdown 분석 보고서** (데이터·설정, 품질, 응시·도약,
-  AOI, 전이·엔트로피, 조건 비교, 지표 정의·근거·경계, 고지). `--no-markdown`으로 생략.
+  AOI, 전이·엔트로피, 시계열, 공간, 조건 비교(CI·p_adj), 그림 목록, 지표 정의·근거·경계, 고지).
+  `--no-markdown`으로 생략.
 - `results/*.csv` — 시트별 CSV
 
 ### AOI 전이와 시선 엔트로피
@@ -337,11 +358,13 @@ Actions가 다음 푸시부터 자동으로 돕니다. 로컬에서는 `python -
 | --- | --- | --- | --- |
 | 1차 | **GAZERA Core** | 파일 자동 인식, 품질검사, Fixation·Saccade·AOI, 기술통계, Excel 출력 | 완료 (0.1.0) |
 | 2차 | **GAZERA Visual** | Heatmap·Scanpath·응시순서·**AOI 전이행렬·시선 엔트로피**·피험자/집단 비교 | 완료 (0.2.0) · PNG/PDF 출력은 다음 단계 |
-| 2.5차 | **GAZERA Dynamics** | **Ambient/Focal K-계수·시간창 분석**, **BCEA·NNI·스캔패스 유사도** | **이 버전 (0.3.0)** |
+| 2.5차 | **GAZERA Dynamics** | **Ambient/Focal K-계수·시간창 분석**, **BCEA·NNI·스캔패스 유사도** | 완료 (0.3.0) |
+| 2.75차 | **GAZERA Figures & Inference** | **출판용 SVG/PNG 그림**, **평균차·효과크기 95% CI**, **Holm `p_adj`** | **이 버전 (0.4.0)** |
 | 3차 | **GAZERA AI** | 환경영상 자동 분할, 시선–환경요소 매칭, 시선패턴 군집, HRV 등 생리자료 통합 | 설계 단계 |
 
 > 웹 워크벤치는 1차 기능에 더해 Heatmap/Scanpath **미리보기**를 브라우저
-> Canvas로 제공합니다(2차 엔진의 정식 출력은 PNG/PDF 내보내기로 확장 예정).
+> Canvas로 제공하고, 그 화면을 그대로 **SVG / 2배 PNG**로 내려받습니다.
+> Python 엔진은 논문용 **SVG + 600 dpi PNG**를 `--plots-dir`로 씁니다.
 
 ---
 
@@ -493,7 +516,7 @@ gazera/
 ### Citation
 
 > FEI · HEL Lab (2026). GAZERA: Intelligent Eye-Tracking Data Analytics
-> (Version 0.3.0) [Computer software]. Gyeongsang National University. MIT License.
+> (Version 0.4.0) [Computer software]. Gyeongsang National University. MIT License.
 
 ### Contact
 

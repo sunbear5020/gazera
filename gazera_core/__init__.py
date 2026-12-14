@@ -12,6 +12,16 @@ from __future__ import annotations
 
 from . import provenance
 from .cleaner import CleaningAction, QualityReport, clean_gaze, quality_report, sample_rate_hz
+from .figures import (
+    FigureArtifact,
+    FigureBackendError,
+    bcea_ellipse,
+    export_figures,
+    figure_backend_available,
+    heatmap_bcea_figure,
+    scanpath_figure,
+    timeseries_figure,
+)
 from .exporter import (
     export_csv,
     export_excel,
@@ -60,7 +70,11 @@ from .scanpath import (
     spatial_scanpath_analysis,
 )
 from .stats import (
+    DEFAULT_BOOTSTRAP_REPS,
+    DEFAULT_BOOTSTRAP_SEED,
     analyze_comparisons,
+    bootstrap_ci,
+    cohens_d_confidence_interval,
     compare_many_groups,
     compare_paired,
     compare_two_groups,
@@ -87,13 +101,25 @@ from .timeseries import (
     time_bin_analysis,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __license__ = "MIT"
 
 from . import cli  # noqa: E402  (CLI entry: python -m gazera_core)
 
 __all__ = [
     "AOI",
+    "DEFAULT_BOOTSTRAP_REPS",
+    "DEFAULT_BOOTSTRAP_SEED",
+    "FigureArtifact",
+    "FigureBackendError",
+    "bcea_ellipse",
+    "bootstrap_ci",
+    "cohens_d_confidence_interval",
+    "export_figures",
+    "figure_backend_available",
+    "heatmap_bcea_figure",
+    "scanpath_figure",
+    "timeseries_figure",
     "AnalysisConfig",
     "AnalysisResult",
     "BCEA_LEVELS",

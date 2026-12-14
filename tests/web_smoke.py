@@ -32,6 +32,8 @@ import gazera_core as gz  # noqa: E402
 APP_JS = ROOT / "web" / "app.js"
 BEGIN = "/* ==== v0.3 math begin"
 END = "/* ==== v0.3 math end"
+BEGIN_V4 = "/* ==== v0.4 math begin"
+END_V4 = "/* ==== v0.4 math end"
 
 AOIS = [
     {"name": "상단", "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.35},
@@ -50,6 +52,44 @@ def v03_block() -> str:
     stop = text.index(END)
     stop = text.index("\n", stop) + 1
     return text[start:stop]
+
+
+def v04_block() -> str:
+    """The self-contained v0.4 statistics block from web/app.js."""
+    text = APP_JS.read_text(encoding="utf-8")
+    start = text.index(BEGIN_V4)
+    stop = text.index(END_V4)
+    stop = text.index("\n", stop) + 1
+    return text[start:stop]
+
+
+def v04_js_stats(a: list[float], b: list[float], level: float = 0.95) -> dict:
+    quickjs = pytest.importorskip("quickjs")
+    context = quickjs.Context()
+    payload = json.dumps({"a": a, "b": b, "level": level})
+    script = f"""
+    const __INPUT = {payload};
+    const welch = v4Welch(__INPUT.a, __INPUT.b, __INPUT.level);
+    const fam = v4Family([{{ key: 'x', a: __INPUT.a, b: __INPUT.b }}], __INPUT.level);
+    const holm = v4Holm([0.012, 0.04, 0.031, 0.2, 0.0009]);
+    __RESULT = JSON.stringify({{ welch, family: fam, holm }});
+    """
+    context.eval(v04_block())
+    context.eval(script)
+    return json.loads(context.get("__RESULT"))
+
+
+def python_v04_stats(a: list[float], b: list[float], level: float = 0.95) -> dict:
+    rows = [{"subject": f"A{i}", "condition": "a", "dv": v} for i, v in enumerate(a)]
+    rows += [{"subject": f"B{i}", "condition": "b", "dv": v} for i, v in enumerate(b)]
+    frame = pd.DataFrame(rows)
+    welch = gz.compare_two_groups(frame, "dv", force="parametric", level=level)
+    dci = gz.cohens_d_confidence_interval(welch["effect_size"], len(a), len(b), level=level)
+    return {
+        "welch": welch,
+        "dci": dci,
+        "holm": gz.holm_correction([0.012, 0.04, 0.031, 0.2, 0.0009]),
+    }
 
 
 def synthetic_segments() -> list[dict]:
@@ -186,6 +226,56 @@ def _close(a, b, tol=1e-6) -> bool:
 
 def _index(rows: list[dict], key: str) -> dict:
     return {f"{row.get(key)}|{row.get('bin', '')}": row for row in rows}
+
+
+def test_v04_block_is_present_and_parses():
+    block = v04_block()
+    for name in ("function v4Welch", "function v4Holm", "function v4Family", "function v4CohensDCI"):
+        assert name in block
+    assert "document" not in block and "window" not in block
+    assert "v4TQuantile" in block
+
+
+def test_web_v04_statistics_match_python_core():
+    a = [248.0, 271.5, 233.2, 289.9, 262.4, 240.1, 275.8, 255.3]
+    b = [186.4, 205.2, 199.7, 221.0, 178.3, 210.6, 195.9, 202.8]
+    web = v04_js_stats(a, b)
+    py = python_v04_stats(a, b)
+
+    welch_js = web["welch"]
+    welch_py = py["welch"]
+    assert welch_js["test"] == welch_py["test"]
+    assert _close(welch_js["meanDiff"], welch_py["mean_diff"], 1e-12)
+    assert _close(welch_js["df"], welch_py["df"], 1e-12)
+    assert _close(welch_js["t"], welch_py["statistic"], 1e-12)
+    assert _close(welch_js["p"], welch_py["p"], 1e-10)
+    assert _close(welch_js["ciLow"], welch_py["mean_diff_ci95"][0], 1e-10)
+    assert _close(welch_js["ciHigh"], welch_py["mean_diff_ci95"][1], 1e-10)
+
+    fam = web["family"]["rows"][0]
+    assert _close(fam["d"], welch_py["effect_size"], 1e-12)
+    assert _close(fam["dLow"], py["dci"]["low"], 1e-10)
+    assert _close(fam["dHigh"], py["dci"]["high"], 1e-10)
+    assert _close(fam["pAdj"], welch_py["p"], 1e-12)  # one test in the family
+
+    for got, want in zip(web["holm"], py["holm"]):
+        assert _close(got, want, 1e-12)
+
+
+def test_web_v04_degenerate_groups_do_not_throw():
+    quickjs = pytest.importorskip("quickjs")
+    context = quickjs.Context()
+    context.eval(v04_block())
+    context.eval(
+        """
+        const flat = v4Welch([5, 5, 5], [5, 5, 5], 0.95);
+        const tiny = v4Welch([1], [2], 0.95);
+        __RESULT = JSON.stringify({ flat, tiny });
+        """
+    )
+    result = json.loads(context.get("__RESULT"))
+    assert result["flat"]["meanDiff"] == 0 and result["flat"]["p"] == 1
+    assert result["tiny"]["test"] == "not run"
 
 
 def test_v03_block_is_present_and_parses():

@@ -5,6 +5,7 @@ Examples
     python -m gazera_core demo --out demo.tsv
     python -m gazera_core analyze demo.tsv --out results
     python -m gazera_core analyze export.tsv --gaze-x "Gaze point X" --gaze-y "Gaze point Y"
+    python -m gazera_core analyze demo.tsv --out results --plots-dir figures
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .exporter import export_csv, export_excel, export_json, export_markdown
+from .figures import DEFAULT_DPI, FIGURE_FORMATS, FigureBackendError, export_figures
 from .pipeline import AnalysisConfig, analyze_file
 from .stimulus import parse_colors
 from .synthetic import SyntheticConfig, write_dataset
@@ -107,6 +109,30 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="MS",
         help="pupil baseline window in ms (default 500; 0 uses the first time bin)",
     )
+    analyze.add_argument(
+        "--plots-dir",
+        type=Path,
+        default=None,
+        help="write publication figures (heatmap+BCEA, scanpath, time-bin trends) to this directory",
+    )
+    analyze.add_argument(
+        "--plot-format",
+        default="svg,png",
+        help="comma-separated figure formats: svg, png (default svg,png)",
+    )
+    analyze.add_argument(
+        "--plot-dpi",
+        type=int,
+        default=DEFAULT_DPI,
+        help=f"PNG resolution for figures (default {DEFAULT_DPI})",
+    )
+    analyze.add_argument("--plot-subject", default=None, help="recording used for the heatmap/scanpath figures")
+    analyze.add_argument("--plot-condition", default=None, help="condition used for the heatmap/scanpath figures")
+    analyze.add_argument(
+        "--figures-strict",
+        action="store_true",
+        help="fail instead of skipping a figure whose input is missing",
+    )
     analyze.add_argument("--json", action="store_true", help="also print the JSON report to stdout")
     analyze.add_argument(
         "--no-markdown",
@@ -179,6 +205,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         export_json(out / f"{args.file.stem}_gazera.json", result.to_dict())
         export_csv(out, result.sheets(), prefix=args.file.stem)
+
+        artifacts = []
+        if args.plots_dir is not None:
+            formats = [fmt.strip().lower().lstrip(".") for fmt in str(args.plot_format).split(",") if fmt.strip()]
+            bad = [fmt for fmt in formats if fmt not in FIGURE_FORMATS]
+            if bad:
+                parser.error(f"unsupported --plot-format: {', '.join(bad)} (use svg, png)")
+            try:
+                artifacts = export_figures(
+                    result,
+                    args.plots_dir,
+                    formats=formats,
+                    dpi=args.plot_dpi,
+                    subject=args.plot_subject,
+                    condition=args.plot_condition,
+                    strict=args.figures_strict,
+                )
+            except FigureBackendError as exc:
+                print(f"  ! figures skipped: {exc}")
+                artifacts = []
+
         markdown_path = None
         if not args.no_markdown:
             markdown_path = export_markdown(
@@ -189,6 +236,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "Version": __version__,
                     "Boundaries": "measured = exported value · derived = deterministic formula · exploratory = assumption-dependent",
                 },
+                figures=artifacts,
             )
 
         summary = result.summary()
@@ -253,9 +301,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"{_fmt_num(row.get('mean_similarity_collapsed'), '.3f')} "
                     f"(collapsed, {int(row.get('n_pairs', 0))} pairs)"
                 )
+        comparisons = result.comparisons
+        if comparisons is not None and not comparisons.empty and "p_adj" in comparisons:
+            family = comparisons["family_size"].iloc[0] if "family_size" in comparisons else "—"
+            rejected = int(comparisons["reject_holm"].sum()) if "reject_holm" in comparisons else 0
+            print(f"Family-wise test: {len(comparisons)} metrics · family size {family} · Holm rejections {rejected}")
+            first = comparisons.iloc[0]
+            if first.get("mean_diff_ci_low") == first.get("mean_diff_ci_low"):
+                print(
+                    f"  e.g. {first['metric']}: Δ {_fmt_num(first.get('mean_diff'), '.3f')} "
+                    f"[{_fmt_num(first.get('mean_diff_ci_low'), '.3f')}, {_fmt_num(first.get('mean_diff_ci_high'), '.3f')}] "
+                    f"· p {_fmt_num(first.get('p'), '.4f')} · p_adj {_fmt_num(first.get('p_adj'), '.4f')}"
+                )
         print(f"Excel: {workbook}")
         if markdown_path is not None:
             print(f"Markdown: {markdown_path}")
+        if artifacts:
+            for artifact in artifacts:
+                files = " · ".join(str(path) for path in artifact.paths.values())
+                print(f"Figure {artifact.name} ({artifact.meta.get('dpi')} dpi): {files}")
         if args.json:
             print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2, default=str))
         return 0

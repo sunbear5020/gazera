@@ -97,6 +97,7 @@ def markdown_report(
     title: str | None = None,
     metadata: Mapping[str, Any] | None = None,
     version: str = provenance.SCHEMA_VERSION,
+    figures: Sequence[Any] | None = None,
 ) -> str:
     """Render an AnalysisResult as a self-contained Korean Markdown report.
 
@@ -448,8 +449,27 @@ def markdown_report(
         lines.append("_(비교 가능한 조건이 없습니다)_")
     lines.append("")
 
-    # 9. methodology -------------------------------------------------------
-    lines.append("## 9. 지표 정의 · 근거 · 경계")
+    # 9. figures -----------------------------------------------------------
+    if figures:
+        lines.append("## 9. 그림 (출판용)")
+        lines.append("")
+        lines.append("| 그림 | 파일 | 캡션 |")
+        lines.append("| --- | --- | --- |")
+        for figure in figures:
+            name = getattr(figure, "name", str(figure))
+            paths = getattr(figure, "paths", {}) or {}
+            files = ", ".join(f"`{Path(p).name}`" for p in paths.values()) or "—"
+            caption = getattr(figure, "caption", "")
+            lines.append(f"| {_md_cell(name)} | {files} | {_md_cell(caption)} |")
+        lines.append("")
+        lines.append(
+            "SVG는 글자가 텍스트로 남아 출판사 편집이 가능하고, PNG는 기본 600 dpi입니다. "
+            "히트맵의 색 스케일은 recording 상대값이므로 그림 사이의 밝기를 직접 비교하지 않습니다."
+        )
+        lines.append("")
+
+    # 10. methodology ------------------------------------------------------
+    lines.append("## 10. 지표 정의 · 근거 · 경계")
     lines.append("")
     lines.append("| 구분 | 지표 | 단위 | 수식 | 참고문헌 | 경계 |")
     lines.append("| --- | --- | --- | --- | --- | --- |")
@@ -475,8 +495,8 @@ def markdown_report(
         lines.append(f"- **{item['label']}** — {item['text']}")
     lines.append("")
 
-    # 10. notices ----------------------------------------------------------
-    lines.append("## 10. 고지와 인용")
+    # 11. notices ----------------------------------------------------------
+    lines.append("## 11. 고지와 인용")
     lines.append("")
     lines.append("- 데이터: 데모·테스트 자료는 100% 합성이며 실제 피험자 정보가 없습니다. 사용자가 불러온 파일은 로컬에서만 처리됩니다.")
     lines.append("- 라이선스: MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University.")
@@ -497,11 +517,15 @@ def export_markdown(
     title: str | None = None,
     metadata: Mapping[str, Any] | None = None,
     version: str = provenance.SCHEMA_VERSION,
+    figures: Sequence[Any] | None = None,
 ) -> Path:
     """Write the Markdown analysis report and return its path."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(markdown_report(result, title=title, metadata=metadata, version=version), encoding="utf-8")
+    path.write_text(
+        markdown_report(result, title=title, metadata=metadata, version=version, figures=figures),
+        encoding="utf-8",
+    )
     return path
 
 
@@ -513,8 +537,21 @@ def safe_sheet_name(name: str) -> str:
 
 
 def _prepare(df: pd.DataFrame) -> pd.DataFrame:
+    """Normalise a table for Excel: truncate headers, flatten list cells.
+
+    Interval cells (``[low, high]``) are lists; Excel cannot hold a list, and the
+    same numbers are already in the flattened ``*_low``/``*_high`` columns, so the
+    list is written as text rather than dropped.
+    """
     out = df.copy()
     out.columns = [str(c)[:120] for c in out.columns]
+    for column in out.columns:
+        if out[column].map(lambda v: isinstance(v, (list, tuple))).any():
+            out[column] = out[column].map(
+                lambda v: ", ".join("" if x is None or (isinstance(x, float) and math.isnan(x)) else str(x) for x in v)
+                if isinstance(v, (list, tuple))
+                else v
+            )
     return out
 
 

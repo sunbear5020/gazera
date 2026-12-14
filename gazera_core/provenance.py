@@ -31,7 +31,7 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional
 
 #: Version of the result bundle this provenance block describes.
-SCHEMA_VERSION = "0.3.0"
+SCHEMA_VERSION = "0.4.0"
 
 BOUNDARIES: Dict[str, Dict[str, str]] = {
     "measured": {
@@ -122,6 +122,18 @@ REFERENCES: Dict[str, Dict[str, Optional[str]]] = {
         "citation": "Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2), 65–70.",
         "doi": "10.2307/4615733",
     },
+    "efron1979": {
+        "citation": "Efron, B. (1979). Bootstrap methods: Another look at the jackknife. Annals of Statistics, 7(1), 1–26.",
+        "doi": "10.1214/aos/1176344552",
+    },
+    "cumming2001": {
+        "citation": "Cumming, G., & Finch, S. (2001). A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. Educational and Psychological Measurement, 61(4), 532–574.",
+        "doi": "10.1177/0013164401614002",
+    },
+    "hedges1985": {
+        "citation": "Hedges, L. V., & Olkin, I. (1985). Statistical Methods for Meta-Analysis. Academic Press.",
+        "doi": None,
+    },
 }
 
 GROUPS: Dict[str, str] = {
@@ -132,6 +144,7 @@ GROUPS: Dict[str, str] = {
     "timeseries": "시계열 역학 (K·시간창)",
     "spatial": "공간 분산·스캔패스",
     "statistics": "통계 검정",
+    "figures": "출판용 그림",
 }
 
 
@@ -505,6 +518,49 @@ METHODOLOGY: Dict[str, Dict[str, Any]] = dict(
             reference="holm1979",
         ),
         _record(
+            "holm_bonferroni_p_adj",
+            "Holm 보정 p (p_adj)와 검정군 크기",
+            "statistics",
+            "p",
+            "비교표 한 장에 들어 있는 모든 지표가 하나의 검정군입니다. `family_size`가 그 개수(m)이며, m에는 p가 계산된 행만 셉니다. 지표를 나중에 추가하거나 빼면 m이 바뀌어 같은 p도 다른 p_adj가 되므로, 보고서에는 m을 함께 적어야 비교가 성립합니다.",
+            formula="m = Σ(p가 계산된 지표), p_adj(i) = min(1, max_{j≤i}(m−j+1)·p_(j)), reject = p_adj < α",
+            reference="holm1979",
+            note="다중 AOI·다중 지표 비교",
+        ),
+        _record(
+            "mean_diff_ci",
+            "평균 차이의 95% 신뢰구간",
+            "statistics",
+            "지표 단위",
+            "두 조건 평균 차의 구간입니다. 모수 검정은 Welch–Satterthwaite 자유도의 t 구간, 순위 검정은 백분위 부트스트랩 구간을 쓰며 어느 방법인지 `mean_diff_ci_method`에 적습니다. 구간이 0을 포함하면 '차이가 없다'가 아니라 '이 표본으로는 방향을 정할 수 없다'로 읽습니다.",
+            kind="exploratory",
+            formula="Δ ± t(0.975, df_W)·SE, SE = √(s²a/na + s²b/nb) · 또는 percentile bootstrap",
+            reference="cumming2001",
+            note="student1908 · efron1979 병기",
+        ),
+        _record(
+            "effect_size_ci",
+            "효과크기의 95% 신뢰구간",
+            "statistics",
+            "SD units · r",
+            "효과크기 자체도 표본에 따라 흔들리므로 구간을 함께 보고합니다. Cohen's d는 Hedges & Olkin(1985) 대표본 표준오차로, rank-biserial r과 대응 dz는 백분위 부트스트랩(B=2000, seed=5020)으로 구간을 냅니다. 순위 효과크기는 모든 쌍이 같은 방향으로 움직이면 ±1에 붙어 구간이 0 폭이 될 수 있습니다.",
+            kind="exploratory",
+            formula="SE(d) = √((na+nb)/(na·nb) + d²/(2(na+nb))), CI = d ± z·SE · 또는 percentile bootstrap",
+            reference="hedges1985",
+            note="cohen1988 · efron1979 병기",
+        ),
+        _record(
+            "bootstrap_ci",
+            "백분위 부트스트랩 구간",
+            "statistics",
+            "statistic unit",
+            "표본을 복원추출해 통계량 분포를 근사하는 구간입니다. 시드는 고정(기본 5020)이라 같은 파일이면 같은 구간이 나오고, 시드와 반복 수가 결과에 함께 적힙니다. 백분위 방식은 편향 보정(BCa)을 하지 않으므로 작은 표본에서 꼬리를 과소평가합니다.",
+            kind="exploratory",
+            formula="B회 복원추출 → 통계량 백분위 [α/2, 1−α/2]",
+            reference="efron1979",
+            note="B=2000 · seed 고정",
+        ),
+        _record(
             "p_value",
             "p-value와 유의수준",
             "statistics",
@@ -513,6 +569,37 @@ METHODOLOGY: Dict[str, Dict[str, Any]] = dict(
             kind="exploratory",
             formula="α = 0.05 (사전 지정), Holm 보정 병행",
             reference="cohen1988",
+        ),
+        # ------------------------------------------------------------ figures
+        _record(
+            "heatmap_bcea_figure",
+            "히트맵 + BCEA 그림",
+            "figures",
+            "SVG · PNG",
+            "유효 시선 표본을 가우시안 커널로 매끄럽게 만든 밀도 그림 위에 68%·95% BCEA 타원을 겹칩니다. 색 스케일은 그 recording 자체의 최댓값에 상대적이므로 두 그림을 밝기로 직접 비교하지 말고 패턴을 비교합니다. SVG 안의 히트 레이어는 래스터로 삽입되고, 타원·AOI 상자·축·글자는 벡터로 남습니다.",
+            formula="2D histogram(σ=5 bin) → 상대 색 스케일 + 타원(공분산 고유값)",
+            reference="steinman1965",
+            note="600 dpi PNG · SVG vector text",
+        ),
+        _record(
+            "scanpath_figure",
+            "스캔패스 그림",
+            "figures",
+            "SVG · PNG",
+            "한 recording의 응시 열을 번호와 크기로, 도약을 선으로, AOI 경계를 상자로 그린 그림입니다. 응시 수가 많으면 앞의 일부만 번호를 붙입니다. I-VT 임계값이 그림의 순서 자체를 바꾸므로 캡션에 설정을 함께 적어야 합니다.",
+            kind="exploratory",
+            formula="fixation centers + saccade polyline + AOI rectangles",
+            reference="salvucci2000",
+            note="번호는 최대 15개",
+        ),
+        _record(
+            "figure_export",
+            "그림 내보내기",
+            "figures",
+            "file",
+            "matplotlib(Agg)로 그려 SVG와 PNG를 동시에 냅니다. PNG 기본값은 600 dpi이고, SVG는 글자를 텍스트로 남겨 출판사 편집이 가능합니다. 그림에 찍히는 수치는 표·JSON과 같은 계산에서 나오므로 서로 어긋나지 않습니다.",
+            formula="fig.savefig(svg, metadata Date=None) · fig.savefig(png, dpi=600)",
+            note="matplotlib는 선택 의존성",
         ),
     ]
 )

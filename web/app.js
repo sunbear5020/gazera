@@ -112,8 +112,8 @@
   };
 
   /* ------------------------------------------------------- version · method */
-  const VERSION = '0.3.0';
-  const SCHEMA_VERSION = '0.3.0';
+  const VERSION = '0.4.0';
+  const SCHEMA_VERSION = '0.4.0';
 
   const BOUNDARIES = {
     measured: { label: '실측 (measured)', text: '장비가 기록해 내보낸 값 그대로입니다. 워크벤치는 값을 만들지 않습니다.' },
@@ -134,6 +134,10 @@
     clark1954: 'Clark, P. J., & Evans, F. C. (1954). Distance to nearest neighbor as a measure of spatial relationships in populations. Ecology, 35(4), 445–453. doi:10.2307/1931034',
     dinocera2007: "Di Nocera, F., Camilli, M., & Terenzi, M. (2007). A random glance at the flight deck: Pilots' scanning strategies and the real-time assessment of mental workload. Journal of Cognitive Engineering and Decision Making, 1(3), 271–285. doi:10.1518/155534307X255627",
     cristino2010: 'Cristino, F., Mathôt, S., Theeuwes, J., & Gilchrist, I. D. (2010). ScanMatch: A novel method for comparing fixation sequences. Behavior Research Methods, 42(3), 692–700. doi:10.3758/BRM.42.3.692',
+    holm1979: 'Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2), 65–70. doi:10.2307/4615733',
+    cumming2001: 'Cumming, G., & Finch, S. (2001). A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. Educational and Psychological Measurement, 61(4), 532–574. doi:10.1177/0013164401614002',
+    hedges1985: 'Hedges, L. V., & Olkin, I. (1985). Statistical Methods for Meta-Analysis. Academic Press.',
+    efron1979: 'Efron, B. (1979). Bootstrap methods: Another look at the jackknife. Annals of Statistics, 7(1), 1–26. doi:10.1214/aos/1176344552',
   };
 
   const METHODOLOGY = [
@@ -164,7 +168,12 @@
     { key: 'scanpath_similarity', label: '스캔패스 문자열 유사도', group: '공간', unit: '0–1', kind: 'exploratory', formula: '1 − Levenshtein(a, b) / max(|a|, |b|)', boundary: '응시가 적으면 짧은 문자열이 우연히 일치해 값이 높아집니다. 축약은 방문 순서, 비축약은 체류 비중까지 반영합니다.', ref: 'cristino2010' },
     { key: 'inter_subject_consistency', label: '피험자 간 스캔패스 일치도', group: '공간', unit: '0–1', kind: 'exploratory', formula: '조건 내 모든 recording 쌍 유사도의 평균', boundary: '쌍 수가 적으면 평균 하나가 전체를 대표하므로 값보다 쌍 수와 함께 읽습니다.', ref: 'cristino2010' },
     { key: 'cohens_d', label: "효과크기 (Cohen's d)", group: '통계', unit: 'SD units', kind: 'derived', formula: '(x̄a − x̄b) / s_pooled', boundary: '0.2/0.5/0.8은 관례일 뿐입니다. 작은 표본에서는 d 자체가 크게 흔들립니다.', ref: 'cohen1988' },
-    { key: 'p_value', label: 'p-value · 유의수준', group: '통계', unit: 'p', kind: 'exploratory', formula: 'α = 0.05 (사전 지정)', boundary: 'p는 효과의 크기·재현성을 말하지 않습니다. 웹 워크벤치는 p-value를 계산하지 않고, Python 엔진이 정규성 판정 후 Holm 보정과 함께 산출합니다.', ref: 'shapiro1965' },
+    { key: 'welch_t', label: 'Welch t-test', group: '통계', unit: 't · df · p', kind: 'derived', formula: 't = (x̄a − x̄b) / √(s²a/na + s²b/nb), df = Welch–Satterthwaite', boundary: '서로 다른 참가자의 두 조건에 씁니다. 같은 참가자의 반복 측정이면 엔진의 대응표본(Wilcoxon·paired t) 결과를 보세요. 등분산을 가정하지 않습니다.', ref: 'cohen1988' },
+    { key: 'mean_diff_ci', label: '평균차 95% 신뢰구간', group: '통계', unit: '지표 단위', kind: 'exploratory', formula: 'Δ ± t(0.975, df)·SE', boundary: '구간이 0을 포함하면 "차이가 없다"가 아니라 "이 표본으로는 방향을 정할 수 없다"입니다. 작은 표본에서는 구간이 넓어집니다.', ref: 'cumming2001' },
+    { key: 'effect_size_ci', label: '효과크기 95% 신뢰구간', group: '통계', unit: 'SD units', kind: 'exploratory', formula: 'SE(d) = √((na+nb)/(na·nb) + d²/(2(na+nb)))', boundary: 'Hedges & Olkin 대표본 근사를 씁니다. n이 10 미만이면 근사이며, 엔진은 같은 값과 백분위 부트스트랩 구간을 함께 보고합니다.', ref: 'hedges1985' },
+    { key: 'holm_bonferroni_p_adj', label: 'Holm 보정 p (p_adj)', group: '통계', unit: 'p', kind: 'derived', formula: 'p_adj(i) = min(1, max_{j≤i}(m−j+1)·p_(j))', boundary: '표에 있는 지표 전체가 하나의 검정군입니다(m = 지표 수). 지표를 넣고 빼면 m이 바뀌어 같은 p도 다른 p_adj가 되므로 m을 함께 읽어야 합니다.', ref: 'holm1979' },
+    { key: 'p_value', label: 'p-value · 유의수준', group: '통계', unit: 'p', kind: 'exploratory', formula: 'α = 0.05 (사전 지정)', boundary: 'p는 효과의 크기·재현성을 말하지 않습니다. 워크벤치는 Welch t만 계산하고, 정규성 검정(Shapiro–Wilk)과 순위 검정 전환은 Python 엔진이 합니다.', ref: 'shapiro1965' },
+    { key: 'figure_export', label: '그림 내보내기 (SVG · PNG)', group: '그림', unit: 'file', kind: 'derived', formula: 'SVG(벡터) · PNG 2×(히트맵·스캔패스) · PNG 3×(차트)', boundary: '히트맵의 색은 recording 상대 밀도이므로 그림 사이의 밝기를 비교하지 않습니다. SVG에서 히트 레이어는 이미지, AOI·스캔패스·글자는 벡터입니다.', ref: 'steinman1965' },
   ];
 
   function mulberry32(seed) {
@@ -1613,6 +1622,217 @@
   }
   /* ==== v0.3 math end ================================================== */
 
+  /* ==== v0.4 math begin ==================================================
+     Statistics behind the comparison table (v0.4).
+
+     Mirrors gazera_core/stats.py: a Welch t-test with Welch–Satterthwaite
+     degrees of freedom, the t-based 95% interval of the mean difference, the
+     Hedges & Olkin large-sample interval for Cohen's d, and Holm–Bonferroni
+     adjustment across one family of metrics.  No DOM and no app state live in
+     this block, so tests/web_smoke.py can run it in QuickJS and compare every
+     number with the Python core.
+
+     Boundary: the workbench always runs Welch t.  The Python engine first tests
+     normality (Shapiro–Wilk) and switches to Mann–Whitney / Wilcoxon when a
+     group is small or non-normal, so its p can differ from this table's.
+     ======================================================================= */
+  const V4_Z = 1.959963984540054; // two-sided 95% normal quantile
+
+  function v4Mean(values) {
+    const arr = values.filter((v) => Number.isFinite(v));
+    return arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : NaN;
+  }
+
+  function v4Sd(values) {
+    const arr = values.filter((v) => Number.isFinite(v));
+    if (arr.length < 2) return NaN;
+    const mu = v4Mean(arr);
+    return Math.sqrt(arr.reduce((s, v) => s + (v - mu) * (v - mu), 0) / (arr.length - 1));
+  }
+
+  function v4Lgamma(x) {
+    const cof = [
+      76.18009172947146, -86.50532032941677, 24.01409824083091,
+      -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5,
+    ];
+    let y = x;
+    let tmp = x + 5.5;
+    tmp -= (x + 0.5) * Math.log(tmp);
+    let ser = 1.000000000190015;
+    for (let j = 0; j < 6; j += 1) {
+      y += 1;
+      ser += cof[j] / y;
+    }
+    return -tmp + Math.log((2.5066282746310005 * ser) / x);
+  }
+
+  function v4Betacf(a, b, x) {
+    const MAXIT = 300;
+    const EPS = 3e-15;
+    const FPMIN = 1e-300;
+    const qab = a + b;
+    const qap = a + 1;
+    const qam = a - 1;
+    let c = 1;
+    let d = 1 - (qab * x) / qap;
+    if (Math.abs(d) < FPMIN) d = FPMIN;
+    d = 1 / d;
+    let h = d;
+    for (let m = 1; m <= MAXIT; m += 1) {
+      const m2 = 2 * m;
+      let aa = (m * (b - m) * x) / ((qam + m2) * (a + m2));
+      d = 1 + aa * d;
+      if (Math.abs(d) < FPMIN) d = FPMIN;
+      c = 1 + aa / c;
+      if (Math.abs(c) < FPMIN) c = FPMIN;
+      d = 1 / d;
+      h *= d * c;
+      aa = (-(a + m) * (qab + m) * x) / ((a + m2) * (qap + m2));
+      d = 1 + aa * d;
+      if (Math.abs(d) < FPMIN) d = FPMIN;
+      c = 1 + aa / c;
+      if (Math.abs(c) < FPMIN) c = FPMIN;
+      d = 1 / d;
+      const del = d * c;
+      h *= del;
+      if (Math.abs(del - 1) < EPS) break;
+    }
+    return h;
+  }
+
+  // regularized incomplete beta I_x(a, b)
+  function v4Betai(a, b, x) {
+    if (!(x > 0)) return 0;
+    if (x >= 1) return 1;
+    const bt = Math.exp(
+      v4Lgamma(a + b) - v4Lgamma(a) - v4Lgamma(b) + a * Math.log(x) + b * Math.log(1 - x)
+    );
+    if (x < (a + 1) / (a + b + 2)) return (bt * v4Betacf(a, b, x)) / a;
+    return 1 - (bt * v4Betacf(b, a, 1 - x)) / b;
+  }
+
+  // two-sided p for a t statistic: I_{df/(df+t²)}(df/2, 1/2)
+  function v4TTail2(t, df) {
+    if (!Number.isFinite(t) || !(df > 0)) return NaN;
+    return v4Betai(df / 2, 0.5, df / (df + t * t));
+  }
+
+  // quantile with P(T <= q) = prob, by bisection on the CDF (df >= 1)
+  function v4TQuantile(prob, df) {
+    if (!(prob > 0 && prob < 1) || !(df > 0)) return NaN;
+    let lo = -300;
+    let hi = 300;
+    for (let i = 0; i < 240; i += 1) {
+      const mid = (lo + hi) / 2;
+      const tail = v4TTail2(mid, df);
+      const cdf = mid >= 0 ? 1 - tail / 2 : tail / 2;
+      if (cdf < prob) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  // Welch t-test + Welch–Satterthwaite interval of the mean difference
+  function v4Welch(a, b, level) {
+    const conf = Number.isFinite(level) ? level : 0.95;
+    const nA = a.length;
+    const nB = b.length;
+    const out = {
+      nA,
+      nB,
+      level: conf,
+      meanA: v4Mean(a),
+      meanB: v4Mean(b),
+      meanDiff: NaN,
+      se: NaN,
+      df: NaN,
+      t: NaN,
+      p: NaN,
+      ciLow: NaN,
+      ciHigh: NaN,
+      test: 'not run',
+    };
+    if (nA < 2 || nB < 2) return out;
+    const vA = v4Sd(a) ** 2;
+    const vB = v4Sd(b) ** 2;
+    const diff = out.meanA - out.meanB;
+    const se = Math.sqrt(vA / nA + vB / nB);
+    out.meanDiff = diff;
+    out.se = se;
+    if (!(se > 0)) {
+      out.test = 'Welch t-test';
+      out.df = nA + nB - 2;
+      out.t = diff === 0 ? 0 : diff > 0 ? Infinity : -Infinity;
+      out.p = diff === 0 ? 1 : 0;
+      out.ciLow = diff;
+      out.ciHigh = diff;
+      return out;
+    }
+    const df =
+      (se ** 4) /
+      ((vA / nA) ** 2 / (nA - 1) + (vB / nB) ** 2 / (nB - 1));
+    const t = diff / se;
+    const half = v4TQuantile(0.5 + conf / 2, df) * se;
+    out.test = 'Welch t-test';
+    out.df = df;
+    out.t = t;
+    out.p = v4TTail2(t, df);
+    out.ciLow = diff - half;
+    out.ciHigh = diff + half;
+    return out;
+  }
+
+  function v4CohensD(a, b) {
+    const n1 = a.length;
+    const n2 = b.length;
+    if (n1 < 2 || n2 < 2) return NaN;
+    const s1 = v4Sd(a);
+    const s2 = v4Sd(b);
+    const pooled = Math.sqrt(((n1 - 1) * s1 * s1 + (n2 - 1) * s2 * s2) / (n1 + n2 - 2));
+    if (!(pooled > 0)) return 0;
+    return (v4Mean(a) - v4Mean(b)) / pooled;
+  }
+
+  // Hedges & Olkin (1985) large-sample interval for d
+  function v4CohensDCI(d, nA, nB, level) {
+    const conf = Number.isFinite(level) ? level : 0.95;
+    const z = conf === 0.95 ? V4_Z : v4TQuantile(0.5 + conf / 2, 1e6);
+    if (!Number.isFinite(d) || nA < 2 || nB < 2) return { low: NaN, high: NaN, se: NaN };
+    const se = Math.sqrt((nA + nB) / (nA * nB) + (d * d) / (2 * (nA + nB)));
+    return { low: d - z * se, high: d + z * se, se };
+  }
+
+  function v4Holm(pvalues) {
+    const m = pvalues.length;
+    const clean = pvalues.map((p) => (Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : 1));
+    const order = clean.map((p, i) => i).sort((i, j) => clean[i] - clean[j]);
+    const adjusted = new Array(m).fill(1);
+    let running = 0;
+    order.forEach((index, rank) => {
+      running = Math.max(running, Math.min(1, (m - rank) * clean[index]));
+      adjusted[index] = running;
+    });
+    return adjusted;
+  }
+
+  // One family of tests: Welch per metric, then Holm across the family
+  function v4Family(rows, level) {
+    const conf = Number.isFinite(level) ? level : 0.95;
+    const stats = rows.map((row) => {
+      const welch = v4Welch(row.a, row.b, conf);
+      const d = v4CohensD(row.a, row.b);
+      const dci = v4CohensDCI(d, row.a.length, row.b.length, conf);
+      return { ...row, ...welch, d, dLow: dci.low, dHigh: dci.high };
+    });
+    const adjusted = v4Holm(stats.map((s) => s.p));
+    return {
+      rows: stats.map((s, i) => ({ ...s, pAdj: adjusted[i] })),
+      m: stats.length,
+      level: conf,
+    };
+  }
+  /* ==== v0.4 math end ================================================== */
+
   /* ------------------------------------------------------------ rendering */
   const FIELD_BY_KEY = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
 
@@ -1864,16 +2084,8 @@
       `조건별 응시시간 비율 · 방문횟수 · 최초 응시시간(TTFF) · AOI ${aois.length}개`;
   }
 
-  function renderStatsTable() {
-    const tbody = document.querySelector('#statsTable tbody');
-    const { participants, aois, conditions } = state.analysis;
-    if (conditions.length < 2) {
-      tbody.innerHTML = '<tr><td colspan="4" style="color:#6b6a66">조건이 2개 이상이어야 비교합니다.</td></tr>';
-      return;
-    }
-    const [a, b] = conditions;
-    const listA = participants.filter((p) => p.condition === a);
-    const listB = participants.filter((p) => p.condition === b);
+  // metric list shared by the table, the JSON bundle and the Markdown report
+  function statsMetricList(aois) {
     const metrics = [
       { key: 'fixationCount', label: '응시 횟수', digits: 1 },
       { key: 'fixationMean', label: '평균 응시(ms)', digits: 0 },
@@ -1893,20 +2105,90 @@
         unit: '%',
       });
     }
-    const cells = metrics.map((m) => {
+    return metrics;
+  }
+
+  // one family of Welch tests with Holm correction over the whole table
+  function statsFamily(participants, conditions, aois) {
+    if (!participants || conditions.length < 2) return null;
+    const [a, b] = conditions;
+    const listA = participants.filter((p) => p.condition === a);
+    const listB = participants.filter((p) => p.condition === b);
+    const rows = statsMetricList(aois).map((m) => {
       const get = (p) => (m.value ? m.value(p) : p[m.key]);
-      const va = listA.map(get);
-      const vb = listB.map(get);
-      const d = cohensD(va, vb);
-      return `<tr>
-        <td>${m.label}</td>
-        <td class="num">${fmt(mean(va), m.digits)}${m.unit || ''}</td>
-        <td class="num">${fmt(mean(vb), m.digits)}${m.unit || ''}</td>
-        <td class="num ${Math.abs(d) >= 0.8 ? 'strong' : ''}">${Number.isFinite(d) ? d.toFixed(2) : '—'}</td>
-      </tr>`;
+      return {
+        key: m.key,
+        label: m.label,
+        digits: m.digits,
+        unit: m.unit || '',
+        a: listA.map(get).map((v) => (Number.isFinite(v) ? v : NaN)),
+        b: listB.map(get).map((v) => (Number.isFinite(v) ? v : NaN)),
+      };
     });
-    tbody.innerHTML = cells.join('');
-    $('statsNote').textContent = `평균값 비교 (${a} n=${listA.length} · ${b} n=${listB.length}). d는 두 조건의 표준화 평균차(Cohen's d)입니다.`;
+    const family = v4Family(rows);
+    return { ...family, conditions: [a, b], nA: listA.length, nB: listB.length };
+  }
+
+  function renderStatsTable() {
+    const tbody = document.querySelector('#statsTable tbody');
+    const head = document.querySelector('#statsTable thead');
+    const { participants, aois, conditions } = state.analysis;
+    const header = (a, b) =>
+      `<tr><th>지표</th><th class="num">${esc(a)}</th><th class="num">${esc(b)}</th>` +
+      '<th class="num">Δ [95% CI]</th><th class="num">d [95% CI]</th><th class="num">p</th><th class="num">p_adj</th></tr>';
+    if (conditions.length < 2) {
+      if (head) head.innerHTML = header('A', 'B');
+      tbody.innerHTML = '<tr><td colspan="7" style="color:#6b6a66">조건이 2개 이상이어야 비교합니다.</td></tr>';
+      if ($('statsNote')) $('statsNote').textContent = '조건이 2개 이상일 때 Welch t와 Holm 보정을 계산합니다.';
+      return;
+    }
+    const [a, b] = conditions;
+    const family = statsFamily(participants, conditions, aois);
+    if (!family) {
+      if (head) head.innerHTML = header('A', 'B');
+      tbody.innerHTML = '<tr><td colspan="7" style="color:#6b6a66">조건이 2개 이상이어야 비교합니다.</td></tr>';
+      return;
+    }
+    state.analysis.statistics = family;
+    const listA = participants.filter((p) => p.condition === a);
+    const listB = participants.filter((p) => p.condition === b);
+    if (head) head.innerHTML = header(a, b);
+    const pText = (p) => {
+      if (!Number.isFinite(p)) return '—';
+      if (p < 0.001) return '<0.001';
+      return p.toFixed(3);
+    };
+    tbody.innerHTML = family.rows
+      .map((row) => {
+        const diff = row.meanDiff;
+        const diffText = Number.isFinite(diff)
+          ? `${diff > 0 ? '+' : ''}${fmt(diff, row.digits)}${row.unit}`
+          : '—';
+        const ciText = Number.isFinite(row.ciLow)
+          ? `[${fmt(row.ciLow, row.digits)}, ${fmt(row.ciHigh, row.digits)}]`
+          : '—';
+        const dText = Number.isFinite(row.d) ? row.d.toFixed(2) : '—';
+        const dCi = Number.isFinite(row.dLow)
+          ? `<span class="ci">[${row.dLow.toFixed(2)}, ${row.dHigh.toFixed(2)}]</span>`
+          : '';
+        const strong = Number.isFinite(row.d) && Math.abs(row.d) >= 0.8 ? 'strong' : '';
+        const adjStrong = Number.isFinite(row.pAdj) && row.pAdj < 0.05 ? 'strong' : '';
+        return `<tr>
+        <td>${esc(row.label)}</td>
+        <td class="num">${fmt(row.meanA, row.digits)}${row.unit}</td>
+        <td class="num">${fmt(row.meanB, row.digits)}${row.unit}</td>
+        <td class="num">${diffText}<span class="ci">${ciText}</span></td>
+        <td class="num ${strong}">${dText}${dCi}</td>
+        <td class="num">${pText(row.p)}</td>
+        <td class="num ${adjStrong}">${pText(row.pAdj)}</td>
+      </tr>`;
+      })
+      .join('');
+    $('statsNote').textContent =
+      `평균값 비교 (${a} n=${listA.length} · ${b} n=${listB.length}). ` +
+      `Δ는 평균차와 Welch t 95% 신뢰구간, d는 Cohen's d와 Hedges–Olkin 95% 구간, ` +
+      `p_adj는 지표 ${family.m}개를 한 검정군으로 묶은 Holm–Bonferroni 보정값입니다. ` +
+      `정규성 검정(Shapiro–Wilk)은 Python 엔진에서만 하므로, n < 8인 조건은 엔진 보고서가 Mann–Whitney·Wilcoxon으로 바뀌어 p가 다를 수 있습니다.`;
   }
 
   function renderParticipantsTable() {
@@ -2048,8 +2330,9 @@
         chartHost.innerHTML = '<p class="muted">시간창 분석 결과가 없습니다.</p>';
       } else {
         chartHost.innerHTML = `
-          <div class="span-6"><div class="mini-head"><b>구간별 Focal 비율</b><span>K > 0 비율 · 0–100%</span></div>${binChart(bins, 'focal_ratio', { label: 'Focal ratio', digits: 3, ceiling: 1 })}</div>
-          <div class="span-6"><div class="mini-head"><b>구간별 K 평균</b><span>K > 0 Focal · K < 0 Ambient</span></div>${binChart(bins, 'k_mean', { label: 'mean K', digits: 3 })}</div>`;
+          <div class="span-6" data-panel="focal"><div class="mini-head"><b>구간별 Focal 비율</b><span>K > 0 비율 · 0–100%</span></div>${binChart(bins, 'focal_ratio', { label: 'Focal ratio', digits: 3, ceiling: 1 })}</div>
+          <div class="span-6" data-panel="k"><div class="mini-head"><b>구간별 K 평균</b><span>K > 0 Focal · K < 0 Ambient</span></div>${binChart(bins, 'k_mean', { label: 'mean K', digits: 3 })}</div>`;
+        attachChartDownloads(chartHost, ['gazera_timeseries_focal_ratio', 'gazera_timeseries_k']);
       }
     }
 
@@ -2807,12 +3090,73 @@
     );
   }
 
-  function drawCanvas() {
-    const canvas = $('gazeCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width;
-    const H = canvas.height;
+  /* ------------------------------------- canvas scene (screen + export) --- */
+  const SCENE_W = 1200;
+  const SCENE_H = 675;
+
+  // colourised gaze-density layer for a set of samples (null when nothing to draw)
+  function heatLayer(W, H, idx, excluded) {
+    const frame = state.frame;
+    if (!frame) return null;
+    const off = document.createElement('canvas');
+    off.width = W;
+    off.height = H;
+    const octx = off.getContext('2d');
+    octx.fillStyle = '#000';
+    octx.fillRect(0, 0, W, H);
+    octx.globalCompositeOperation = 'lighter';
+    const sx = W / frame.screen.w;
+    const sy = H / frame.screen.h;
+    const radius = Math.max(30, W * 0.042);
+    for (const i of idx) {
+      const sample = frame.samples[i];
+      if (!sample.valid) continue;
+      if (excluded && excluded.has(i)) continue;
+      const gx = sample.x * sx;
+      const gy = sample.y * sy;
+      if (gx < -radius || gy < -radius || gx > W + radius || gy > H + radius) continue;
+      const g = octx.createRadialGradient(gx, gy, 0, gx, gy, radius);
+      g.addColorStop(0, 'rgba(255,255,255,0.028)');
+      g.addColorStop(0.55, 'rgba(110,110,110,0.014)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      octx.fillStyle = g;
+      octx.beginPath();
+      octx.arc(gx, gy, radius, 0, Math.PI * 2);
+      octx.fill();
+    }
+    const img = octx.getImageData(0, 0, W, H);
+    const data = img.data;
+    let max = 1;
+    for (let p = 0; p < data.length; p += 4) max = Math.max(max, data[p]);
+    const scale = 1 / Math.max(1, max * 0.62);
+    const colorized = octx.createImageData(W, H);
+    const out = colorized.data;
+    for (let p = 0; p < data.length; p += 4) {
+      const v = Math.min(1, data[p] * scale);
+      if (v <= 0.02) continue;
+      const [r, g, b, a] = ramp(v);
+      out[p] = r;
+      out[p + 1] = g;
+      out[p + 2] = b;
+      out[p + 3] = a;
+    }
+    const tmp = document.createElement('canvas');
+    tmp.width = W;
+    tmp.height = H;
+    tmp.getContext('2d').putImageData(colorized, 0, 0);
+    return tmp;
+  }
+
+  function visibleFixations(group) {
+    return state.analysis.segments
+      .filter((segment) => segment.group === group.key && segment.type === 'fixation')
+      .sort((a, b) => a.start - b.start)
+      .slice(0, 60);
+  }
+
+  // draw one recording onto any 2D context; `scale` keeps strokes/text in
+  // proportion when exporting at 2x for print
+  function drawGazeScene(ctx, W, H, scale = 1) {
     const frame = state.frame;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#F4F1E8';
@@ -2820,8 +3164,8 @@
 
     if (!frame || !state.analysis) {
       ctx.fillStyle = '#6B6A66';
-      ctx.font = '14px sans-serif';
-      ctx.fillText('데모 데이터를 불러오면 시각화가 나타납니다.', 24, 32);
+      ctx.font = `${14 * scale}px sans-serif`;
+      ctx.fillText('데모 데이터를 불러오면 시각화가 나타납니다.', 24 * scale, 32 * scale);
       return;
     }
 
@@ -2849,69 +3193,32 @@
     const excluded = state.rgb.enabled ? state.rgb.excluded : null;
 
     if (state.mode === 'heat' || state.mode === 'both') {
-      const off = document.createElement('canvas');
-      off.width = W;
-      off.height = H;
-      const octx = off.getContext('2d');
-      octx.fillStyle = '#000';
-      octx.fillRect(0, 0, W, H);
-      octx.globalCompositeOperation = 'lighter';
-      const radius = Math.max(30, W * 0.042);
-      for (const i of idx) {
-        const s = frame.samples[i];
-        if (!s.valid) continue;
-        if (excluded && excluded.has(i)) continue;
-        const gx = s.x * sx;
-        const gy = s.y * sy;
-        if (gx < -radius || gy < -radius || gx > W + radius || gy > H + radius) continue;
-        const g = octx.createRadialGradient(gx, gy, 0, gx, gy, radius);
-        g.addColorStop(0, 'rgba(255,255,255,0.028)');
-        g.addColorStop(0.55, 'rgba(110,110,110,0.014)');
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        octx.fillStyle = g;
-        octx.beginPath();
-        octx.arc(gx, gy, radius, 0, Math.PI * 2);
-        octx.fill();
+      const layer = heatLayer(W, H, idx, excluded);
+      if (layer) {
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(layer, 0, 0);
+        ctx.globalAlpha = 1;
       }
-      const img = octx.getImageData(0, 0, W, H);
-      const data = img.data;
-      let max = 1;
-      for (let p = 0; p < data.length; p += 4) max = Math.max(max, data[p]);
-      const scale = 1 / Math.max(1, max * 0.62);
-      const colorized = ctx.createImageData(W, H);
-      const out = colorized.data;
-      for (let p = 0; p < data.length; p += 4) {
-        const v = Math.min(1, data[p] * scale);
-        if (v <= 0.02) continue;
-        const [r, g, b, a] = ramp(v);
-        out[p] = r;
-        out[p + 1] = g;
-        out[p + 2] = b;
-        out[p + 3] = a;
-      }
-      const tmp = document.createElement('canvas');
-      tmp.width = W;
-      tmp.height = H;
-      tmp.getContext('2d').putImageData(colorized, 0, 0);
-      ctx.globalAlpha = 0.9;
-      ctx.drawImage(tmp, 0, 0);
-      ctx.globalAlpha = 1;
     }
 
     // AOI boxes on top of the heat so the layout stays readable
-    const aois = state.analysis.aois;    ctx.font = '600 12px Inter, sans-serif';
+    const aois = state.analysis.aois;
+    ctx.font = `600 ${12 * scale}px Inter, sans-serif`;
     for (const aoi of aois) {
-      const x = aoi.x * W, y = aoi.y * H, w = aoi.w * W, h = aoi.h * H;
+      const x = aoi.x * W;
+      const y = aoi.y * H;
+      const w = aoi.w * W;
+      const h = aoi.h * H;
       ctx.save();
       ctx.fillStyle = 'rgba(217,119,87,0.05)';
       ctx.strokeStyle = 'rgba(180,85,47,0.55)';
-      ctx.setLineDash([5, 4]);
-      ctx.lineWidth = 1;
+      ctx.setLineDash([5 * scale, 4 * scale]);
+      ctx.lineWidth = scale;
       ctx.fillRect(x, y, w, h);
       ctx.strokeRect(x, y, w, h);
       ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(140,60,30,0.9)';
-      ctx.fillText(aoi.name, x + 8, y + 18);
+      ctx.fillText(aoi.name, x + 8 * scale, y + 18 * scale);
       ctx.restore();
     }
 
@@ -2919,38 +3226,36 @@
     if (excluded && excluded.size) {
       const path = new Path2D();
       let count = 0;
+      const arm = 3 * scale;
       for (const i of idx) {
         if (!excluded.has(i)) continue;
-        const s = frame.samples[i];
-        const x = s.x * sx;
-        const y = s.y * sy;
-        path.moveTo(x - 3, y - 3);
-        path.lineTo(x + 3, y + 3);
-        path.moveTo(x + 3, y - 3);
-        path.lineTo(x - 3, y + 3);
+        const sample = frame.samples[i];
+        const x = sample.x * sx;
+        const y = sample.y * sy;
+        path.moveTo(x - arm, y - arm);
+        path.lineTo(x + arm, y + arm);
+        path.moveTo(x + arm, y - arm);
+        path.lineTo(x - arm, y + arm);
         count += 1;
         if (count >= 1600) break;
       }
       ctx.save();
       ctx.lineCap = 'round';
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 3.2 * scale;
       ctx.strokeStyle = 'rgba(20,20,19,0.45)';
       ctx.stroke(path);
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.5 * scale;
       ctx.strokeStyle = 'rgba(250,249,245,0.95)';
       ctx.stroke(path);
       ctx.restore();
     }
 
     if (state.mode === 'scan' || state.mode === 'both') {
-      const fixations = state.analysis.segments
-        .filter((s) => s.group === group.key && s.type === 'fixation')
-        .sort((a, b) => a.start - b.start);
-      const visible = fixations.slice(0, 60);
-      ctx.lineWidth = 1.4;
+      const fixations = visibleFixations(group);
+      ctx.lineWidth = 1.4 * scale;
       ctx.strokeStyle = 'rgba(20,20,19,0.55)';
       ctx.beginPath();
-      visible.forEach((f, i) => {
+      fixations.forEach((f, i) => {
         const x = f.cx * sx;
         const y = f.cy * sy;
         if (i === 0) ctx.moveTo(x, y);
@@ -2958,39 +3263,246 @@
       });
       ctx.stroke();
 
-      visible.forEach((f, i) => {
+      fixations.forEach((f, i) => {
         const x = f.cx * sx;
         const y = f.cy * sy;
-        const r = clamp(3 + f.duration / 90, 3.5, 12);
+        const r = clamp(3 + f.duration / 90, 3.5, 12) * scale;
         ctx.beginPath();
         ctx.fillStyle = i === 0 ? COLORS.bronzeDeep : COLORS.bronze;
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.2 * scale;
         ctx.strokeStyle = 'rgba(250,249,245,0.9)';
         ctx.stroke();
         if (i < 12) {
           ctx.fillStyle = COLORS.ink;
-          ctx.font = '600 10px Inter, sans-serif';
-          ctx.fillText(String(i + 1), x + r + 2, y - r + 2);
+          ctx.font = `600 ${10 * scale}px Inter, sans-serif`;
+          ctx.fillText(String(i + 1), x + r + 2 * scale, y - r + 2 * scale);
         }
       });
     }
 
     // frame border
     ctx.strokeStyle = 'rgba(20,20,19,0.18)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+    ctx.lineWidth = scale;
+    ctx.strokeRect(0.5 * scale, 0.5 * scale, W - scale, H - scale);
+  }
 
+  function drawCanvas() {
+    const canvas = $('gazeCanvas');
+    if (!canvas) return;
+    const W = canvas.width;
+    const H = canvas.height;
+    drawGazeScene(canvas.getContext('2d'), W, H, W / SCENE_W);
+
+    const frame = state.frame;
+    const group = currentGroup();
+    if (!frame || !state.analysis || !group) {
+      if ($('canvasMeta')) $('canvasMeta').textContent = '—';
+      return;
+    }
+    const excluded = state.rgb.enabled ? state.rgb.excluded : null;
     const fixCount = state.analysis.segments.filter((s) => s.group === group.key && s.type === 'fixation').length;
-    const excludedInGroup = excluded ? idx.filter((i) => excluded.has(i)).length : 0;
+    const excludedInGroup = excluded ? group.indices.filter((i) => excluded.has(i)).length : 0;
     $('canvasMeta').textContent = `${group.condition || '—'} · ${group.subject || 'all'} · ${fmt(group.duration || 0, 1)}초 · 응시 ${fixCount}회${
       state.rgb.enabled ? ` · 제외 ${excludedInGroup.toLocaleString('ko-KR')}샘플` : ''
     }`;
+    const stim = stimCtl();
     const stimLabel = stim.kind === 'video' ? '동영상 자극' : stim.kind === 'image' ? '자극 이미지' : '합성 자극';
     $('canvasScreen').textContent = `${stimLabel} 배경 · ${Math.round(frame.screen.w)}×${Math.round(frame.screen.h)} 기준`;
     const legendExcluded = $('legendExcluded');
     if (legendExcluded) legendExcluded.classList.toggle('hidden', !(state.rgb.enabled && excluded && excluded.size));
+  }
+
+  /* ------------------------------------------- SVG / PNG figure download -- */
+  function fileStem(name) {
+    const parts = [name];
+    const group = state.analysis ? currentGroup() : null;
+    if (group) {
+      parts.push(String(group.condition || 'all').replace(/\s+/g, '-'));
+      parts.push(String(group.subject || 'all').replace(/\s+/g, '-'));
+    }
+    return parts.join('_').replace(/[\\/:*?"<>|]+/g, '');
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function svgString(svgEl) {
+    const clone = svgEl.cloneNode(true);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const viewBox = (svgEl.getAttribute('viewBox') || `0 0 ${SCENE_W} ${SCENE_H}`).split(/\s+/).map(Number);
+    clone.setAttribute('width', String(Math.round(viewBox[2])));
+    clone.setAttribute('height', String(Math.round(viewBox[3])));
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent =
+      'text{font-family:Inter,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;}';
+    clone.insertBefore(style, clone.firstChild);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
+  }
+
+  function downloadSvgNode(svgEl, name) {
+    downloadBlob(new Blob([svgString(svgEl)], { type: 'image/svg+xml;charset=utf-8' }), `${fileStem(name)}.svg`);
+    toast('SVG로 내려받았습니다. 글자가 벡터라 출판사 편집이 가능합니다.');
+  }
+
+  function downloadSvgNodePng(svgEl, name, scale = 3) {
+    const viewBox = (svgEl.getAttribute('viewBox') || `0 0 ${SCENE_W} ${SCENE_H}`).split(/\s+/).map(Number);
+    const width = Math.max(1, Math.round(viewBox[2]));
+    const height = Math.max(1, Math.round(viewBox[3]));
+    const blobUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString(svgEl))}`;
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          toast('PNG 변환에 실패했습니다.');
+          return;
+        }
+        downloadBlob(blob, `${fileStem(name)}@${scale}x.png`);
+        toast(`PNG(${canvas.width}×${canvas.height})로 내려받았습니다.`);
+      }, 'image/png');
+    };
+    image.onerror = () => toast('PNG 변환에 실패했습니다. SVG로 저장해 주세요.');
+    image.src = blobUrl;
+  }
+
+  function sceneSvgMarkup() {
+    if (!state.frame || !state.analysis) return null;
+    const group = currentGroup();
+    if (!group) return null;
+    const W = SCENE_W;
+    const H = SCENE_H;
+    const frame = state.frame;
+    const sx = W / frame.screen.w;
+    const sy = H / frame.screen.h;
+    const excluded = state.rgb.enabled ? state.rgb.excluded : null;
+    const parts = [];
+    parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#F4F1E8"/>`);
+    const stim = stimCtl();
+    if (stim.bg) parts.push(`<image x="0" y="0" width="${W}" height="${H}" href="${stim.bg.toDataURL('image/png')}"/>`);
+    if (state.mode === 'heat' || state.mode === 'both') {
+      const layer = heatLayer(W, H, group.indices, excluded);
+      if (layer) {
+        parts.push(
+          `<image x="0" y="0" width="${W}" height="${H}" opacity="0.9" href="${layer.toDataURL('image/png')}"/>`
+        );
+      }
+    }
+    for (const aoi of state.analysis.aois) {
+      const x = aoi.x * W;
+      const y = aoi.y * H;
+      const w = aoi.w * W;
+      const h = aoi.h * H;
+      parts.push(
+        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" ` +
+          'fill="rgba(217,119,87,0.05)" stroke="rgba(180,85,47,0.55)" stroke-width="1" stroke-dasharray="5 4"/>'
+      );
+      parts.push(
+        `<text x="${(x + 8).toFixed(1)}" y="${(y + 18).toFixed(1)}" font-size="12" font-weight="600" fill="rgba(140,60,30,0.9)">${esc(
+          aoi.name
+        )}</text>`
+      );
+    }
+    if (state.mode === 'scan' || state.mode === 'both') {
+      const fixations = visibleFixations(group);
+      const points = fixations.map((f) => `${(f.cx * sx).toFixed(1)},${(f.cy * sy).toFixed(1)}`).join(' ');
+      parts.push(
+        `<polyline points="${points}" fill="none" stroke="rgba(20,20,19,0.55)" stroke-width="1.4" stroke-linejoin="round"/>`
+      );
+      fixations.forEach((f, i) => {
+        const r = clamp(3 + f.duration / 90, 3.5, 12);
+        parts.push(
+          `<circle cx="${(f.cx * sx).toFixed(1)}" cy="${(f.cy * sy).toFixed(1)}" r="${r.toFixed(1)}" ` +
+            `fill="${i === 0 ? COLORS.bronzeDeep : COLORS.bronze}" stroke="rgba(250,249,245,0.9)" stroke-width="1.2"/>`
+        );
+        if (i < 12) {
+          parts.push(
+            `<text x="${(f.cx * sx + r + 2).toFixed(1)}" y="${(f.cy * sy - r + 2).toFixed(1)}" font-size="10" font-weight="600" fill="${
+              COLORS.ink
+            }">${i + 1}</text>`
+          );
+        }
+      });
+    }
+    parts.push(`<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="rgba(20,20,19,0.18)"/>`);
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" ` +
+      `aria-label="GAZERA ${state.mode} 그림">${parts.join('')}</svg>`
+    );
+  }
+
+  function downloadSceneSvg() {
+    const markup = sceneSvgMarkup();
+    if (!markup) {
+      toast('먼저 분석을 실행해 주세요.');
+      return;
+    }
+    const name = fileStem(`gazera_${state.mode === 'scan' ? 'scanpath' : state.mode === 'both' ? 'heatmap_scanpath' : 'heatmap'}`);
+    downloadBlob(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${markup}`], { type: 'image/svg+xml;charset=utf-8' }), `${name}.svg`);
+    toast('SVG로 내려받았습니다. 히트 레이어는 이미지, AOI·스캔패스는 벡터입니다.');
+  }
+
+  function downloadScenePng(scale = 2) {
+    if (!state.frame || !state.analysis) {
+      toast('먼저 분석을 실행해 주세요.');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = SCENE_W * scale;
+    canvas.height = SCENE_H * scale;
+    drawGazeScene(canvas.getContext('2d'), canvas.width, canvas.height, scale);
+    const name = fileStem(`gazera_${state.mode === 'scan' ? 'scanpath' : state.mode === 'both' ? 'heatmap_scanpath' : 'heatmap'}`);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        toast('PNG 저장에 실패했습니다.');
+        return;
+      }
+      downloadBlob(blob, `${name}@${scale}x.png`);
+      toast(`PNG(${canvas.width}×${canvas.height})로 내려받았습니다.`);
+    }, 'image/png');
+  }
+
+  function attachChartDownloads(host, names) {
+    if (!host) return;
+    host.querySelectorAll('.bin-chart').forEach((wrap, index) => {
+      const svg = wrap.querySelector('svg');
+      if (!svg) return;
+      const panel = wrap.closest('[data-panel]') || wrap.parentElement;
+      const head = panel ? panel.querySelector('.mini-head') : null;
+      if (!head || head.querySelector('.dl-group')) return;
+      const base = names[index] || `gazera_chart_${index + 1}`;
+      const group = document.createElement('div');
+      group.className = 'dl-group';
+      [
+        ['SVG', '벡터(SVG)로 저장', () => downloadSvgNode(svg, base)],
+        ['PNG', '3배 해상도 PNG로 저장', () => downloadSvgNodePng(svg, base, 3)],
+      ].forEach(([label, title, handler]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'dl-btn';
+        button.textContent = label;
+        button.title = title;
+        button.addEventListener('click', handler);
+        group.appendChild(button);
+      });
+      head.appendChild(group);
+    });
   }
 
   function renderPreviewSelectors() {
@@ -3175,6 +3687,35 @@
           note: 'BCEA = 2πkσxσy√(1−ρ²), k = −ln(1−P) (P = 0.68 · 0.95). NNI = d̄_obs / d̄_exp, d̄_exp = 0.5√(A/n) 기준의 Clark–Evans 비율(1보다 작으면 군집). 스캔패스 유사도 = 1 − Levenshtein/max len.',
         }
       : null;
+    const statisticsPayload = (() => {
+      const family = statsFamily(participants, conditions, aois);
+      if (!family) return null;
+      return {
+        level: family.level,
+        family_size: family.m,
+        test: 'Welch t-test',
+        conditions: family.conditions,
+        rows: family.rows.map((row) => ({
+          metric: row.key,
+          label: row.label,
+          unit: row.unit,
+          n_a: row.nA,
+          n_b: row.nB,
+          mean_a: round(row.meanA, 6),
+          mean_b: round(row.meanB, 6),
+          mean_diff: round(row.meanDiff, 6),
+          mean_diff_ci_low: round(row.ciLow, 6),
+          mean_diff_ci_high: round(row.ciHigh, 6),
+          cohens_d: round(row.d, 6),
+          cohens_d_ci_low: round(row.dLow, 6),
+          cohens_d_ci_high: round(row.dHigh, 6),
+          p: round(row.p, 6),
+          p_adj: round(row.pAdj, 6),
+          significant_adjusted: Number.isFinite(row.pAdj) ? row.pAdj < 0.05 : null,
+        })),
+        note: 'Welch t-test와 Welch–Satterthwaite 95% 신뢰구간, Cohen\'s d는 Hedges–Olkin 95% 구간, p_adj는 표의 지표 전체(family_size)에 대한 Holm–Bonferroni 보정값입니다. 정규성 검정과 순위 검정 전환은 Python 엔진이 합니다.',
+      };
+    })();
     return {
       schema: 'gazera.result.v1',
       schema_version: SCHEMA_VERSION,
@@ -3184,6 +3725,7 @@
       source: { file: state.fileName, synthetic: state.source === 'demo' },
       mapping: state.mapping,
       config: { velocity_threshold_deg_s: config.threshold, min_fixation_ms: config.minFixation, px_per_deg: pxPerDeg, aois },
+      statistics: statisticsPayload,
       rgb_filter: rgbPayload,
       quality: state.quality,
       summary: {
@@ -3437,30 +3979,34 @@
       lines.push('_(공간 분석 없음)_');
     }
     lines.push('');
-    lines.push('## 8. 조건 간 비교 (기술통계 · Cohen\'s d)');
+    lines.push('## 8. 조건 간 비교 (Welch t · 95% CI · Holm)');
     lines.push('');
-    const conditions = s.conditions;
-    const metrics = [
-      ['응시 횟수', (p) => p.fixation_count, 1],
-      ['평균 응시(ms)', (p) => p.fixation_mean_ms, 0],
-      ['도약 횟수', (p) => p.saccade_count, 1],
-      ['도약 진폭(°)', (p) => p.saccade_amplitude_mean_deg, 2],
-      ['정지 엔트로피(bits)', (p) => p.aoi_stationary_entropy_bits, 3],
-      ['전이 엔트로피(bits)', (p) => p.aoi_transition_entropy_bits, 3],
-    ];
-    if (conditions.length >= 2) {
-      const [a, b] = conditions;
-      const listA = bundle.participants.filter((p) => p.condition === a);
-      const listB = bundle.participants.filter((p) => p.condition === b);
-      lines.push(`| 지표 | ${mdCell(a)} (n=${listA.length}) | ${mdCell(b)} (n=${listB.length}) | Cohen's d |`);
-      lines.push('| --- | --- | --- | --- |');
-      metrics.forEach(([label, get, digits]) => {
-        const va = listA.map(get);
-        const vb = listB.map(get);
-        lines.push(`| ${label} | ${mdCell(mean(va), digits)} | ${mdCell(mean(vb), digits)} | ${mdCell(cohensD(va, vb), 2)} |`);
+    const statistics = bundle.statistics;
+    if (statistics) {
+      const [a, b] = statistics.conditions;
+      lines.push(`| 지표 | ${mdCell(a)} | ${mdCell(b)} | Δ [95% CI] | d [95% CI] | p | p_adj |`);
+      lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+      statistics.rows.forEach((row) => {
+        const digits = row.unit === '%' ? 1 : Number.isFinite(row.mean_diff) && Math.abs(row.mean_diff) < 10 ? 2 : 1;
+        const diff = Number.isFinite(row.mean_diff) ? `${row.mean_diff > 0 ? '+' : ''}${mdCell(row.mean_diff, digits)}` : '—';
+        const ci = Number.isFinite(row.mean_diff_ci_low)
+          ? `[${mdCell(row.mean_diff_ci_low, digits)}, ${mdCell(row.mean_diff_ci_high, digits)}]`
+          : '—';
+        const dText = Number.isFinite(row.cohens_d) ? mdCell(row.cohens_d, 2) : '—';
+        const dci = Number.isFinite(row.cohens_d_ci_low)
+          ? `[${mdCell(row.cohens_d_ci_low, 2)}, ${mdCell(row.cohens_d_ci_high, 2)}]`
+          : '—';
+        lines.push(
+          `| ${mdCell(row.label)} | ${mdCell(row.mean_a, digits)}${row.unit} | ${mdCell(row.mean_b, digits)}${row.unit} | ${diff}${row.unit} ${ci} | ${dText} ${dci} | ${mdCell(row.p, 4)} | ${mdCell(row.p_adj, 4)} |`
+        );
       });
       lines.push('');
-      lines.push('웹 워크벤치는 기술통계와 Cohen\'s d를 보여 줍니다. p-value·정규성 판정·Holm 보정이 포함된 추론 통계는 Python 엔진(`gazera analyze`)의 보고서를 쓰세요.');
+      lines.push(
+        `조건 ${mdCell(a)} n=${statistics.rows[0]?.n_a ?? '—'} · ${mdCell(b)} n=${statistics.rows[0]?.n_b ?? '—'}. ` +
+          `Welch t-test와 Welch–Satterthwaite 95% 신뢰구간, Cohen's d는 Hedges–Olkin 95% 구간, ` +
+          `p_adj는 지표 ${statistics.family_size}개를 한 검정군으로 묶은 Holm–Bonferroni 보정값입니다. ` +
+          `정규성(Shapiro–Wilk) 판정과 순위 검정 전환은 Python 엔진이 하므로, n이 작은 조건은 엔진 보고서의 p가 다를 수 있습니다.`
+      );
     } else {
       lines.push('_(조건이 2개 이상이어야 비교합니다)_');
     }
@@ -3731,6 +4277,8 @@
     });
     $('previewSubject').addEventListener('change', drawCanvas);
 
+    if ($('dlSceneSvg')) $('dlSceneSvg').addEventListener('click', downloadSceneSvg);
+    if ($('dlScenePng')) $('dlScenePng').addEventListener('click', () => downloadScenePng(2));
     $('dlCsv').addEventListener('click', downloadCsv);
     $('dlJson').addEventListener('click', downloadJson);
     if ($('dlMd')) $('dlMd').addEventListener('click', exportMd);
@@ -3891,6 +4439,14 @@
     buildBundle,
     markdownReport,
     methodology: METHODOLOGY,
+    v4: {
+      welch: v4Welch,
+      cohensD: v4CohensD,
+      cohensDCI: v4CohensDCI,
+      holm: v4Holm,
+      family: v4Family,
+    },
+    exportScene: { svg: downloadSceneSvg, png: downloadScenePng, markup: sceneSvgMarkup },
     v3: {
       kTable: v3KTable,
       kSummary: v3KSummary,
