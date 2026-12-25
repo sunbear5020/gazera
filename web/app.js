@@ -4645,7 +4645,7 @@
       lines.push(row.map(csvEscape).join(','));
     }
     download(`gazera_participants_${dateStamp()}.csv`, '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
-    toast('참가자별 지표 CSV를 내려받았습니다.');
+    toast(T('참가자별 지표 CSV를 내려받았습니다.', 'Downloaded the per-participant CSV.'));
   }
 
   function buildBundle() {
@@ -4937,7 +4937,7 @@
     const payload = buildBundle();
     if (!payload) return;
     download(`gazera_report_${dateStamp()}.json`, JSON.stringify(payload, null, 2), 'application/json');
-    toast(`전체 보고서 JSON(schema ${SCHEMA_VERSION})을 내려받았습니다.`);
+    toast(T(`전체 보고서 JSON(schema ${SCHEMA_VERSION})을 내려받았습니다.`, `Downloaded the full JSON report (schema ${SCHEMA_VERSION}).`));
   }
 
   /* ------------------------------------------------------------- markdown */
@@ -5176,7 +5176,7 @@
   function exportMd() {
     if (!state.analysis) return;
     download(`gazera_report_${dateStamp()}.md`, markdownReport(), 'text/markdown;charset=utf-8');
-    toast('Markdown 분석 보고서를 내려받았습니다.');
+    toast(T('Markdown 분석 보고서를 내려받았습니다.', 'Downloaded the Markdown report.'));
   }
 
   function dateStamp() {
@@ -5287,7 +5287,7 @@
     const demo = makeDemo();
     loadTable(demo, demo.meta, 'gazera_synthetic_demo.tsv', 'demo');
     renderAoiEditor(BANDS);
-    toast(`합성 데모 데이터 ${demo.rows.length.toLocaleString('ko-KR')}행을 불러왔습니다.`);
+    toast(T(`합성 데모 데이터 ${demo.rows.length.toLocaleString('ko-KR')}행을 불러왔습니다.`, `Loaded ${demo.rows.length.toLocaleString('en-US')} rows of synthetic demo data.`));
   }
 
   function readFile(file) {

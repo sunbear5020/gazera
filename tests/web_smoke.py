@@ -622,7 +622,7 @@ def test_web_v05_i18n_and_panel_wiring():
     assert 'class="lang-opt is-active"' in html and 'data-lang="en"' in html and 'data-lang="ko"' in html
     for elem_id in ("sceneCanvas", "sceneElementTable", "sceneChart", "sceneInput", "sceneMaskInput", "dlElementSvg", "dlElementPng", "sceneDemoForest", "sceneDemoStreet"):
         assert f'id="{elem_id}"' in html, elem_id
-    assert "app.js?v=20" in html and "styles.css?v=20" in html
+    assert "app.js?v=21" in html and "styles.css?v=20" in html
     assert "v0.5.0" in html
     assert "SCHEMA_VERSION = '0.5.0'" in js and "VERSION = '0.5.0'" in js
     assert "LANG_KEY = 'gazera.lang'" in js
