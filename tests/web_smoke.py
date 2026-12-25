@@ -648,6 +648,8 @@ def test_web_v05_i18n_and_panel_wiring():
     assert attr["언어 선택"] == "Language"
     # dynamic panel strings use T(ko, en) and boundary texts exist in both languages
     assert "function T(ko, en)" in js and "function setLang(" in js and "function applyStaticLanguage" in js
+    assert "const sceneCanvasEl = () => $('sceneCanvas')" in js
+    assert "function renderScenePanel" in js and "function drawSceneCanvas" in js
     assert "V5_BOUNDARY_KO" in js and "V5_BOUNDARY_EN" in js
     assert "rule-based colour/position heuristic" in js or "Rule-based colour/position heuristic" in js or "rule_color_v1" in js
     assert re.search(r"T\(\s*'[^']*',\s*'[^']*'\)", js)

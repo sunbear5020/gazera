@@ -3102,6 +3102,7 @@
 
   /* ------------------------------------------------ v0.5 scene elements panel */
   const sceneCtl = () => state.scenePanel;
+  const sceneCanvasEl = () => $('sceneCanvas');
 
   function sceneImageSource() {
     const sc = sceneCtl();
