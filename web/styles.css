@@ -1005,3 +1005,7 @@ td .ci { display: block; font-size: 9.5px; color: var(--muted); font-family: var
 @media (min-width: 900px) {
   #scene .section-head h2 { white-space: nowrap; }
 }
+
+/* v0.5: long CLI example lines scroll inside the code block instead of widening the page */
+.docs > div { min-width: 0; }
+.code-block { overflow-x: auto; max-width: 100%; }
