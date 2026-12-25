@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .exporter import export_csv, export_excel, export_json, export_markdown
-from .figures import DEFAULT_DPI, FIGURE_FORMATS, FigureBackendError, export_figures
+from .figures import DEFAULT_DPI, FIGURE_FORMATS, SUPPORTED_LANGS, FigureBackendError, export_figures
 from .pipeline import AnalysisConfig, analyze_file
 from .stimulus import parse_colors
 from .synthetic import SyntheticConfig, write_dataset
@@ -118,7 +118,25 @@ def _build_parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--plot-format",
         default="svg,png",
-        help="comma-separated figure formats: svg, png (default svg,png)",
+        help="comma-separated figure formats: svg, png, pdf (default svg,png)",
+    )
+    analyze.add_argument(
+        "--plot-lang",
+        default="ko",
+        choices=list(SUPPORTED_LANGS),
+        help="figure language for titles, labels, legends and captions: ko or en (default ko)",
+    )
+    analyze.add_argument(
+        "--scene",
+        default=None,
+        metavar="NAME_OR_IMAGE",
+        help="scene for element segmentation and gaze matching: urban_forest | urban_street | path to a PNG/JPEG stimulus",
+    )
+    analyze.add_argument(
+        "--scene-mask",
+        type=Path,
+        default=None,
+        help="external segmentation mask (PNG greyscale/palette or JSON {'classes', 'mask'}) replacing the rule classifier",
     )
     analyze.add_argument(
         "--plot-dpi",
@@ -184,6 +202,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             time_bins=args.time_bins,
             bin_edges_ms=args.bin_edges,
             pupil_baseline_ms=args.pupil_baseline or None,
+            scene=args.scene,
+            scene_mask=args.scene_mask,
         )
         result = analyze_file(
             args.file,
@@ -211,7 +231,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             formats = [fmt.strip().lower().lstrip(".") for fmt in str(args.plot_format).split(",") if fmt.strip()]
             bad = [fmt for fmt in formats if fmt not in FIGURE_FORMATS]
             if bad:
-                parser.error(f"unsupported --plot-format: {', '.join(bad)} (use svg, png)")
+                parser.error(f"unsupported --plot-format: {', '.join(bad)} (use svg, png, pdf)")
             try:
                 artifacts = export_figures(
                     result,
@@ -221,6 +241,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     subject=args.plot_subject,
                     condition=args.plot_condition,
                     strict=args.figures_strict,
+                    lang=args.plot_lang,
                 )
             except FigureBackendError as exc:
                 print(f"  ! figures skipped: {exc}")
@@ -301,6 +322,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"{_fmt_num(row.get('mean_similarity_collapsed'), '.3f')} "
                     f"(collapsed, {int(row.get('n_pairs', 0))} pairs)"
                 )
+        if result.scene is not None:
+            scene = result.scene
+            top = scene.top_element()
+            print(
+                f"Scene: {scene.name} · {scene.width}×{scene.height} · {scene.method} · "
+                f"fixations {int(scene.elements['fixation_count'].sum()):,}"
+            )
+            for _, row in scene.elements.sort_values("attention_index", ascending=False).iterrows():
+                if row["area_pct"] <= 0:
+                    continue
+                attn = row["attention_index"]
+                attn_text = f"{attn:.2f}" if attn == attn else "—"
+                print(
+                    f"  {row['class']:<12} area {row['area_pct']:5.1f}% · dwell {row['dwell_pct']:5.1f}% · "
+                    f"attention_index {attn_text} · fixations {int(row['fixation_count'])}"
+                )
+            if top is not None:
+                print(f"  top attention_index: {top['class']} ({top['attention_index']:.2f})")
         comparisons = result.comparisons
         if comparisons is not None and not comparisons.empty and "p_adj" in comparisons:
             family = comparisons["family_size"].iloc[0] if "family_size" in comparisons else "—"

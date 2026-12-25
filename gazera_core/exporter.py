@@ -141,6 +141,14 @@ def markdown_report(
     if summary.get("rgb_filter"):
         rgb = summary["rgb_filter"]
         rows.append(("RGB 제외", f"{rgb.get('excluded_samples'):,} 샘플 ({rgb.get('excluded_ratio', 0) * 100:.2f}%) · 허용 오차 {rgb.get('tolerance')}"))
+    if summary.get("scene"):
+        sc = summary["scene"]
+        rows.append(
+            (
+                "장면 · 분할",
+                f"{sc.get('name')} ({sc.get('width')}×{sc.get('height')}) · {sc.get('method')}",
+            )
+        )
     for key, value in rows:
         lines.append(f"| {key} | {_md_cell(value)} |")
     if metadata:
@@ -414,8 +422,103 @@ def markdown_report(
         lines.append("_(공간 분석 없음)_")
     lines.append("")
 
-    # 8. comparisons -------------------------------------------------------
-    lines.append("## 8. 조건 간 비교")
+    # 8. scene elements -----------------------------------------------------
+    lines.append("## 8. 장면 요소 · 시선 매칭")
+    lines.append("")
+    scene = getattr(result, "scene", None)
+    if scene is not None:
+        lines.append(
+            f"- 장면 **{scene.name}** ({scene.width}×{scene.height}) · 분할 방법 **{scene.method}** · 출처 `{scene.source}`"
+        )
+        lines.append("")
+        elem = scene.elements.rename(
+            columns={
+                "class": "요소",
+                "label_ko": "이름",
+                "area_px": "면적(px)",
+                "area_pct": "면적(%)",
+                "fixation_count": "응시 수",
+                "dwell_ms": "체류(ms)",
+                "dwell_pct": "체류(%)",
+                "mean_fixation_ms": "평균 응시(ms)",
+                "pupil_mm": "동공(mm)",
+                "mean_k": "평균 K",
+                "attention_index": "집중 지수",
+                "samples": "샘플",
+                "sample_pct": "샘플(%)",
+            }
+        )
+        wanted = [
+            c
+            for c in [
+                "요소",
+                "이름",
+                "면적(%)",
+                "응시 수",
+                "체류(ms)",
+                "체류(%)",
+                "평균 응시(ms)",
+                "동공(mm)",
+                "평균 K",
+                "집중 지수",
+                "샘플",
+                "샘플(%)",
+            ]
+            if c in elem.columns
+        ]
+        lines.append(_md_table(elem, wanted, digits=2))
+        lines.append("")
+        if scene.by_condition is not None and not scene.by_condition.empty:
+            lines.append("**조건별 장면 요소 (recording 평균)**")
+            lines.append("")
+            cond = scene.by_condition.rename(
+                columns={
+                    "condition": "조건",
+                    "class": "요소",
+                    "n_recordings": "recording",
+                    "area_pct": "면적(%)",
+                    "fixation_count": "응시 수",
+                    "dwell_pct": "체류(%)",
+                    "mean_fixation_ms": "평균 응시(ms)",
+                    "mean_k": "평균 K",
+                    "attention_index": "집중 지수",
+                }
+            )
+            lines.append(
+                _md_table(
+                    cond,
+                    [
+                        c
+                        for c in [
+                            "조건",
+                            "요소",
+                            "recording",
+                            "면적(%)",
+                            "응시 수",
+                            "체류(%)",
+                            "평균 응시(ms)",
+                            "평균 K",
+                            "집중 지수",
+                        ]
+                        if c in cond.columns
+                    ],
+                    digits=2,
+                )
+            )
+            lines.append("")
+        lines.append(
+            "장면 요소는 색채·위치 규칙(ExG 과잉녹색 지수 등) 또는 외부 마스크로 배정되며 딥러닝 "
+            "시맨틱 분할이 아닙니다. `area_pct`는 마스크 면적 비율, `dwell_pct`는 전체 응시시간 대비 "
+            "체류 비율(%), `attention_index = dwell_pct / area_pct`(>1 집중 · <1 비집중)입니다. "
+            "모든 값은 마스크 품질에 의존하는 탐색 지표입니다. 외부 마스크(SAM·SegFormer 등)를 "
+            "`--scene-mask`로 넣으면 같은 파이프라인이 그 마스크로 매칭합니다."
+        )
+    else:
+        lines.append("_(장면 분석 없음 — `--scene urban_forest|urban_street|<이미지 경로>`로 실행)_")
+    lines.append("")
+
+    # 9. comparisons -------------------------------------------------------
+    lines.append("## 9. 조건 간 비교")
     lines.append("")
     comparisons = getattr(result, "comparisons", None)
     if comparisons is not None and not comparisons.empty:
@@ -449,9 +552,9 @@ def markdown_report(
         lines.append("_(비교 가능한 조건이 없습니다)_")
     lines.append("")
 
-    # 9. figures -----------------------------------------------------------
+    # 10. figures ----------------------------------------------------------
     if figures:
-        lines.append("## 9. 그림 (출판용)")
+        lines.append("## 10. 그림 (출판용)")
         lines.append("")
         lines.append("| 그림 | 파일 | 캡션 |")
         lines.append("| --- | --- | --- |")
@@ -463,13 +566,14 @@ def markdown_report(
             lines.append(f"| {_md_cell(name)} | {files} | {_md_cell(caption)} |")
         lines.append("")
         lines.append(
-            "SVG는 글자가 텍스트로 남아 출판사 편집이 가능하고, PNG는 기본 600 dpi입니다. "
-            "히트맵의 색 스케일은 recording 상대값이므로 그림 사이의 밝기를 직접 비교하지 않습니다."
+            "SVG는 글자가 텍스트로 남아 출판사 편집이 가능하고, PNG는 기본 600 dpi, PDF는 벡터 "
+            "그림(히트맵·장면 레이어는 래스터로 삽입)입니다. 히트맵의 색 스케일은 recording "
+            "상대값이므로 그림 사이의 밝기를 직접 비교하지 않습니다."
         )
         lines.append("")
 
-    # 10. methodology ------------------------------------------------------
-    lines.append("## 10. 지표 정의 · 근거 · 경계")
+    # 11. methodology ------------------------------------------------------
+    lines.append("## 11. 지표 정의 · 근거 · 경계")
     lines.append("")
     lines.append("| 구분 | 지표 | 단위 | 수식 | 참고문헌 | 경계 |")
     lines.append("| --- | --- | --- | --- | --- | --- |")
@@ -495,8 +599,8 @@ def markdown_report(
         lines.append(f"- **{item['label']}** — {item['text']}")
     lines.append("")
 
-    # 11. notices ----------------------------------------------------------
-    lines.append("## 11. 고지와 인용")
+    # 12. notices ----------------------------------------------------------
+    lines.append("## 12. 고지와 인용")
     lines.append("")
     lines.append("- 데이터: 데모·테스트 자료는 100% 합성이며 실제 피험자 정보가 없습니다. 사용자가 불러온 파일은 로컬에서만 처리됩니다.")
     lines.append("- 라이선스: MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University.")

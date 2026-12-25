@@ -13,6 +13,8 @@ from __future__ import annotations
 from . import provenance
 from .cleaner import CleaningAction, QualityReport, clean_gaze, quality_report, sample_rate_hz
 from .figures import (
+    FIGURE_FORMATS,
+    SUPPORTED_LANGS,
     FigureArtifact,
     FigureBackendError,
     bcea_ellipse,
@@ -20,6 +22,7 @@ from .figures import (
     figure_backend_available,
     heatmap_bcea_figure,
     scanpath_figure,
+    scene_gaze_figure,
     timeseries_figure,
 )
 from .exporter import (
@@ -57,6 +60,21 @@ from .metrics import (
     transition_matrix,
 )
 from .pipeline import AnalysisConfig, AnalysisResult, analyze, analyze_file
+from .scene import (
+    CLASSES,
+    CLASS_COLORS,
+    CLASS_LABELS,
+    DEMO_SCENES,
+    RULE_METHOD,
+    SceneAnalysis,
+    classify_scene,
+    demo_scene,
+    gaze_scene_matching,
+    load_external_mask,
+    load_scene_image,
+    scene_area,
+    scene_mask_for,
+)
 from .scanpath import (
     BCEA_LEVELS,
     SpatialScanpath,
@@ -101,7 +119,7 @@ from .timeseries import (
     time_bin_analysis,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __license__ = "MIT"
 
 from . import cli  # noqa: E402  (CLI entry: python -m gazera_core)
@@ -110,15 +128,31 @@ __all__ = [
     "AOI",
     "DEFAULT_BOOTSTRAP_REPS",
     "DEFAULT_BOOTSTRAP_SEED",
+    "CLASSES",
+    "CLASS_COLORS",
+    "CLASS_LABELS",
+    "DEMO_SCENES",
+    "FIGURE_FORMATS",
+    "RULE_METHOD",
+    "SUPPORTED_LANGS",
+    "SceneAnalysis",
     "FigureArtifact",
     "FigureBackendError",
     "bcea_ellipse",
     "bootstrap_ci",
+    "classify_scene",
     "cohens_d_confidence_interval",
+    "demo_scene",
     "export_figures",
     "figure_backend_available",
+    "gaze_scene_matching",
     "heatmap_bcea_figure",
+    "load_external_mask",
+    "load_scene_image",
     "scanpath_figure",
+    "scene_area",
+    "scene_gaze_figure",
+    "scene_mask_for",
     "timeseries_figure",
     "AnalysisConfig",
     "AnalysisResult",

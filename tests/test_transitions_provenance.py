@@ -182,7 +182,7 @@ def test_markdown_report_and_export(tmp_path, demo_data):
     assert "## 5. AOI 전이와 시선 엔트로피" in text
     assert "## 6. 시계열 역학" in text
     assert "## 7. 공간 분산 · 스캔패스" in text
-    assert "## 10. 지표 정의 · 근거 · 경계" in text
+    assert "## 11. 지표 정의 · 근거 · 경계" in text
     assert "Krejtz et al., 2016" in text
     assert "Steinman" in text and "Clark" in text and "Cristino" in text
     assert "measured" in text and "exploratory" in text

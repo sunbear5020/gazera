@@ -33,6 +33,7 @@ from .stats import analyze_comparisons
 from .stimulus import RGBFilterReport, apply_rgb_exclusion, parse_colors
 from .scanpath import SpatialScanpath, spatial_scanpath_analysis
 from .timeseries import TimeBinAnalysis, time_bin_analysis
+from .scene import DEMO_SCENES, SceneAnalysis, gaze_scene_matching, scene_mask_for
 
 __all__ = ["AnalysisConfig", "AnalysisResult", "analyze", "analyze_file"]
 
@@ -65,6 +66,10 @@ class AnalysisConfig:
     bin_edges_ms: Sequence[float] | None = None
     #: Pupil baseline window in ms; ``None`` uses the first time bin.
     pupil_baseline_ms: float | None = 500.0
+    #: Scene specification: a demo name (urban_forest / urban_street) or an image path.
+    scene: str | Path | None = None
+    #: Optional external segmentation mask (PNG/JSON) replacing the built-in rule classifier.
+    scene_mask: str | Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -84,6 +89,8 @@ class AnalysisConfig:
             "time_bins": self.time_bins,
             "bin_edges_ms": list(self.bin_edges_ms) if self.bin_edges_ms else None,
             "pupil_baseline_ms": self.pupil_baseline_ms,
+            "scene": str(self.scene) if self.scene else None,
+            "scene_mask": str(self.scene_mask) if self.scene_mask else None,
         }
 
 
@@ -105,6 +112,7 @@ class AnalysisResult:
     transitions: TransitionAnalysis | None = None
     timeseries: TimeBinAnalysis | None = None
     spatial: SpatialScanpath | None = None
+    scene: SceneAnalysis | None = None
 
     # -- convenience -------------------------------------------------------
     @property
@@ -174,6 +182,7 @@ class AnalysisResult:
                 if self.rgb_filter is not None
                 else {}
             ),
+            **({"scene": self.scene.summary()} if self.scene is not None else {}),
         }
 
     def to_dict(self, *, include_segments: bool = False) -> dict[str, Any]:
@@ -202,6 +211,7 @@ class AnalysisResult:
             "spatial": self.spatial.to_dict() if self.spatial is not None else None,
             "cleaning_actions": self.cleaning_actions,
             "rgb_filter": self.rgb_filter.to_dict() if self.rgb_filter is not None else None,
+            "scene": self.scene.to_dict() if self.scene is not None else None,
             "notices": {
                 "license": "MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University",
                 "affiliation": (
@@ -238,6 +248,7 @@ class AnalysisResult:
             **(self._transition_sheets() if self.transitions is not None else {}),
             **(self._timeseries_sheets() if self.timeseries is not None else {}),
             **(self._spatial_sheets() if self.spatial is not None else {}),
+            **(self.scene.sheets() if self.scene is not None else {}),
             "Methodology": pd.DataFrame(provenance.records_for_table()),
         }
 
@@ -383,7 +394,40 @@ def analyze(data: GazeData, config: AnalysisConfig | None = None) -> AnalysisRes
         px_per_deg=ivt.px_per_deg,
     )
 
+    scene: SceneAnalysis | None = None
+    if config.scene_mask is not None and config.scene is None:
+        raise ValueError("--scene is required when an external --scene-mask is given")
+    if config.scene is not None:
+        sw = float(width) if width and not np.isnan(width) else 1920.0
+        sh = float(height) if height and not np.isnan(height) else 1080.0
+        mask, scene_rgb, scene_source, scene_method = scene_mask_for(
+            config.scene,
+            mask=config.scene_mask,
+            width=int(round(sw)),
+            height=int(round(sh)),
+        )
+        scene_text = str(config.scene)
+        if scene_text in DEMO_SCENES:
+            scene_name = DEMO_SCENES[scene_text]["label_ko"]
+        else:
+            scene_name = Path(scene_text).name
+        scene = gaze_scene_matching(
+            ivt.segments,
+            mask=mask,
+            frame=frame,
+            screen=(sw, sh),
+            name=scene_name,
+            source=scene_source,
+            method=scene_method,
+            image=scene_rgb,
+        )
+
     warnings = list(quality.warnings)
+    if scene is not None and scene.method == "rule_color_v1":
+        warnings.append(
+            "Scene elements were assigned by a rule-based colour/position heuristic "
+            "(not semantic segmentation); treat scene–gaze matches as exploratory."
+        )
     if rgb_filter is not None:
         warnings.extend(rgb_filter.warnings)
         if rgb_filter.excluded_samples:
@@ -418,6 +462,7 @@ def analyze(data: GazeData, config: AnalysisConfig | None = None) -> AnalysisRes
         transitions=transitions,
         timeseries=timeseries,
         spatial=spatial,
+        scene=scene,
     )
 
 

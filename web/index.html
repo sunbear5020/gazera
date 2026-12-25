@@ -10,7 +10,7 @@
 <meta property="og:description" content="Clean-room, vendor-neutral eye-tracking analytics. 100% in-browser, MIT licensed, FEI · HEL Lab.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://sunbear5020.github.io/gazera/">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23FAF9F5' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23D97757'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -37,12 +37,18 @@
       <a href="#transition">전이·엔트로피</a>
       <a href="#dynamics">시계열·K</a>
       <a href="#spatial">BCEA·스캔패스</a>
+      <a href="#scene">장면 요소</a>
       <a href="#visual">시각화</a>
       <a href="#methodology">지표</a>
       <a href="#python">Python 엔진</a>
       <a href="#license">라이선스</a>
     </nav>
-    <span class="header-pill"><b>MIT</b> · v0.4.0 Core</span>
+    <div class="lang-toggle" role="group" aria-label="언어 선택">
+      <button class="lang-opt is-active" type="button" data-lang="ko" aria-pressed="true">KR</button>
+      <span aria-hidden="true">|</span>
+      <button class="lang-opt" type="button" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+    <span class="header-pill"><b>MIT</b> · v0.5.0 Core</span>
   </div>
 </header>
 
@@ -493,6 +499,78 @@
     </article>
   </section>
 
+  <!-- scene elements ---------------------------------------------------- -->
+  <section class="wrap" id="scene">
+    <div class="section-head">
+      <h2>장면 요소 &amp; 시선 매칭</h2>
+      <span class="count">Rule-based · ExG 휴리스틱</span>
+      <p>자극 장면의 픽셀을 색채·위치 규칙으로 6개 요소(식생·하늘·수면·인공 구조·토양·미분류)로 나누고, 응시가 어느 요소에 얼마나 머물렀는지 면적 대비 체류 비율(attention_index)로 요약합니다.</p>
+    </div>
+
+    <article class="card">
+      <div class="scene-toolbar">
+        <div class="segmented" role="group" aria-label="데모 장면 선택">
+          <button id="sceneDemoForest" type="button" aria-pressed="true">도시숲</button>
+          <button id="sceneDemoStreet" type="button" aria-pressed="false">도심 가로</button>
+        </div>
+        <div class="segmented" role="group" aria-label="장면 보기 전환">
+          <button id="sceneViewOriginal" type="button" aria-pressed="false">원본</button>
+          <button id="sceneViewMask" type="button" aria-pressed="false">마스크</button>
+          <button id="sceneViewGaze" type="button" aria-pressed="true">시선 겹쳐 보기</button>
+        </div>
+        <div class="dl-group" id="sceneElementDownloads">
+          <button class="dl-btn" type="button" id="dlElementSvg" title="장면·마스크·시선을 SVG로 저장">SVG</button>
+          <button class="dl-btn" type="button" id="dlElementPng" title="2배 해상도 PNG로 저장">PNG 2×</button>
+        </div>
+        <span class="sub" id="sceneMeta" style="margin-left:auto;font-size:11px;color:#6b6a66">—</span>
+      </div>
+      <div class="grid" style="margin-top:14px">
+        <div class="span-7">
+          <div class="stim-shell">
+            <canvas id="sceneCanvas" width="960" height="540"
+                    aria-label="장면 요소 분할과 시선 오버레이 미리보기"></canvas>
+          </div>
+          <div class="stim-actions" style="margin-top:10px">
+            <div class="dropzone stim-drop" id="sceneDropzone" tabindex="0" role="button" aria-label="장면 이미지 파일 선택">
+              <strong>장면 이미지 올리기</strong>
+              <span>PNG · JPG — 같은 규칙으로 즉시 분할</span>
+            </div>
+            <div class="dropzone stim-drop" id="sceneMaskDropzone" tabindex="0" role="button" aria-label="외부 분할 마스크 선택">
+              <strong>외부 마스크 올리기</strong>
+              <span>PNG(회색조·팔레트) · JSON (선택)</span>
+            </div>
+          </div>
+          <input type="file" id="sceneInput" accept="image/png,image/jpeg,.png,.jpg,.jpeg" class="sr-only">
+          <input type="file" id="sceneMaskInput" accept="image/png,application/json,.png,.json" class="sr-only">
+          <p class="table-note" id="sceneBoundary">
+            규칙 기반 색채·위치 휴리스틱(ExG 등)이며 딥러닝 시맨틱 분할이 아닙니다. 외부 마스크(SAM·SegFormer 등)를 올리면 같은 파이프라인이 그 마스크로 매칭합니다.
+          </p>
+        </div>
+        <div class="span-5">
+          <div class="stat-grid" id="sceneKpis">
+            <div class="stat"><div class="k">최고 집중 요소</div><div class="v" id="sceneTopElement">—</div></div>
+            <div class="stat"><div class="k">집중 지수</div><div class="v" id="sceneTopIndex">—</div></div>
+            <div class="stat"><div class="k">분할 방법</div><div class="v" id="sceneMethod" style="font-size:15px">—</div></div>
+          </div>
+          <div class="mini-head" style="margin-top:14px"><b>요소별 면적 대비 체류</b><span>area% · dwell%</span></div>
+          <div id="sceneChart" class="scene-chart"></div>
+        </div>
+      </div>
+      <div class="mini-head" style="margin-top:16px"><b>장면 요소별 시선 매칭</b><span>attention_index = dwell% / area%</span></div>
+      <div class="table-wrap">
+        <table class="data" id="sceneElementTable">
+          <thead>
+            <tr><th>요소</th><th class="num">면적(%)</th><th class="num">응시</th><th class="num">체류(ms)</th><th class="num">체류(%)</th><th class="num">평균 응시(ms)</th><th class="num">동공(mm)</th><th class="num">평균 K</th><th class="num">집중 지수</th><th class="num">샘플(%)</th></tr>
+          </thead>
+          <tbody><tr><td colspan="10" class="muted">—</td></tr></tbody>
+        </table>
+      </div>
+      <p class="table-note" id="sceneNote">
+        응시 중심점(고정 구간)을 마스크 클래스에 매핑한 값입니다. attention_index가 1보다 크면 면적보다 시선이 더 몰렸고, 1보다 작으면 덜 머물렀다는 뜻입니다. 마스크 품질에 의존하는 탐색 지표입니다.
+      </p>
+    </article>
+  </section>
+
   <!-- visualisation ---------------------------------------------------- -->
   <section class="wrap" id="visual">
     <div class="section-head">
@@ -583,12 +661,12 @@
       </div>
       <div class="download">
         <h4>전체 보고서 · JSON</h4>
-        <p>품질·설정·조건통계(p_adj·95% CI)·전이·엔트로피·시계열(K·시간창)·공간(BCEA·NNI·유사도)·지표 정의를 담은 <code>schema_version 0.4.0</code> 보고서.</p>
+        <p>품질·설정·조건통계(p_adj·95% CI)·전이·엔트로피·시계열(K·시간창)·공간(BCEA·NNI·유사도)·장면 요소 매칭·지표 정의를 담은 <code>schema_version 0.5.0</code> 보고서.</p>
         <button class="btn secondary small" id="dlJson" type="button" disabled>JSON 다운로드</button>
       </div>
       <div class="download">
         <h4>분석 보고서 · Markdown</h4>
-        <p>데이터·품질·AOI·전이·엔트로피·시계열·공간·조건 비교(CI·p_adj)·그림 목록·지표 정의를 담은 리포트(.md).</p>
+        <p>데이터·품질·AOI·전이·엔트로피·시계열·공간·장면 요소·조건 비교(CI·p_adj)·그림 목록·지표 정의를 담은 리포트(.md).</p>
         <button class="btn secondary small" id="dlMd" type="button" disabled>Markdown 다운로드</button>
       </div>
       <div class="download">
@@ -603,7 +681,7 @@
   <section class="wrap" id="python">
     <div class="section-head">
       <h2>Python 엔진으로 이어서</h2>
-      <span class="count">GAZERA Core 0.4.0</span>
+      <span class="count">GAZERA Core 0.5.0</span>
       <p>웹은 미리보기, 최종 보고서는 엔진으로. 정의는 동일합니다.</p>
     </div>
     <div class="docs">
@@ -614,12 +692,14 @@ pip install -e .
 python -m gazera_core demo --out demo.tsv
 <span class="c"># 3) 분석 → Excel · JSON · CSV</span>
 python -m gazera_core analyze demo.tsv --out results
-<span class="c"># 4) 출판용 그림(SVG · 600 dpi PNG)</span>
-python -m gazera_core analyze demo.tsv --out results --plots-dir figures
-<span class="c"># 5) 로컬 API</span>
+<span class="c"># 4) 출판용 그림(SVG · 600 dpi PNG · PDF)</span>
+python -m gazera_core analyze demo.tsv --out results --plots-dir figures --plot-format svg,png,pdf
+<span class="c"># 5) 장면 요소 분할 · 시선 매칭 (데모 장면 또는 이미지/외부 마스크)</span>
+python -m gazera_core analyze demo.tsv --out results --scene urban_forest --plot-lang en
+<span class="c"># 6) 로컬 API</span>
 uvicorn api.server:app --port 8000</code></pre>
         <p class="table-note" style="margin-top:10px">
-          저장소 구조: <code>gazera_core/</code> (loader · cleaner · ivt · metrics · timeseries · scanpath · stats · figures · exporter · synthetic · pipeline),
+          저장소 구조: <code>gazera_core/</code> (loader · cleaner · ivt · metrics · timeseries · scanpath · scene · stats · figures · exporter · synthetic · pipeline),
           <code>api/server.py</code>, <code>tests/</code>.
         </p>
       </div>
@@ -631,9 +711,9 @@ uvicorn api.server:app --port 8000</code></pre>
         <li><b>timeseries</b><span>K-계수(Ambient/Focal), 시간창별 응시·도약·K·Δpupil·AOI 체류 추이</span></li>
         <li><b>scanpath</b><span>BCEA(68%·95%, px²·deg²), NNI(Clark–Evans), 스캔패스 문자열 유사도·피험자 간 일치도</span></li>
         <li><b>stats</b><span>정규성 검정 후 t-test / Mann-Whitney / Wilcoxon, 효과크기, 평균차·효과크기 95% CI(해석적·부트스트랩), Holm 보정(p_adj)</span></li>
-        <li><b>figures</b><span>히트맵+BCEA, 스캔패스, 시간창 추이를 SVG·600 dpi PNG로 출력 (matplotlib 선택 의존성)</span></li>
+        <li><b>figures</b><span>히트맵+BCEA, 스캔패스, 시간창 추이, 장면–시선 매칭을 SVG·600 dpi PNG·PDF로 출력, ko/en 캡션 (matplotlib 선택 의존성)</span></li>
         <li><b>provenance</b><span>지표·통계의 수식·단위·DOI·경계(measured/derived/exploratory)</span></li>
-        <li><b>exporter</b><span>Excel 다중 시트(+Methodology) · CSV · JSON(0.4.0) · Markdown 보고서(그림 목록 포함)</span></li>
+        <li><b>exporter</b><span>Excel 다중 시트(+Methodology, SceneElements·SceneByRecording) · CSV · JSON(0.5.0) · Markdown 보고서(그림 목록 포함)</span></li>
       </ul>
     </div>
   </section>
@@ -710,13 +790,13 @@ uvicorn api.server:app --port 8000</code></pre>
     </div>
     <div class="footer-bottom">
       <span>MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University</span>
-      <span>v0.4.0 · GAZERA Core · <a href="https://github.com/sunbear5020" style="color:inherit;text-decoration:none;border-bottom:1px solid #c9c5b8">sunbear5020</a></span>
+      <span>v0.5.0 · GAZERA Core · <a href="https://github.com/sunbear5020" style="color:inherit;text-decoration:none;border-bottom:1px solid #c9c5b8">sunbear5020</a></span>
     </div>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

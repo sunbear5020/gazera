@@ -31,7 +31,7 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional
 
 #: Version of the result bundle this provenance block describes.
-SCHEMA_VERSION = "0.4.0"
+SCHEMA_VERSION = "0.5.0"
 
 BOUNDARIES: Dict[str, Dict[str, str]] = {
     "measured": {
@@ -134,6 +134,26 @@ REFERENCES: Dict[str, Dict[str, Optional[str]]] = {
         "citation": "Hedges, L. V., & Olkin, I. (1985). Statistical Methods for Meta-Analysis. Academic Press.",
         "doi": None,
     },
+    "woebbecke1995": {
+        "citation": "Woebbecke, D. M., Meyer, G. E., Von Bargen, K., & Mortensen, D. A. (1995). Color indices for weed identification under various soil, residue, and lighting conditions. Transactions of the ASAE, 38(1), 259–269.",
+        "doi": "10.13031/2013.27838",
+    },
+    "meyer2008": {
+        "citation": "Meyer, G. E., & Neto, J. C. (2008). Verification of color vegetation indices for automated crop imaging applications. Computers and Electronics in Agriculture, 63(2), 282–293.",
+        "doi": "10.1016/j.compag.2008.03.009",
+    },
+    "kirillov2023": {
+        "citation": "Kirillov, A., Mintun, E., Ravi, N., Mao, H., Rolland, C., Gustafson, L., Xiao, T., Whitehead, S., Berg, A. C., Lo, W.-Y., Dollár, P., & Girshick, R. (2023). Segment Anything. arXiv:2304.02643.",
+        "doi": "10.48550/arXiv.2304.02643",
+    },
+    "xie2021": {
+        "citation": "Xie, E., Wang, W., Yu, Z., Anandkumar, A., Alvarez, J. M., & Luo, P. (2021). SegFormer: Simple and efficient design for semantic segmentation with transformers. Advances in Neural Information Processing Systems, 34. arXiv:2105.15203.",
+        "doi": "10.48550/arXiv.2105.15203",
+    },
+    "reinecke2008": {
+        "citation": "Reinecke, K., Yeh, T., Miratrix, L., Mardiko, R., Zhao, Y., Liu, J., & Gajos, K. Z. (2013). Predicting users' first impressions of website aesthetics with a quantification of perceived visual complexity and colorfulness. Proceedings of CHI '13, 2049–2058.",
+        "doi": "10.1145/2470654.2481281",
+    },
 }
 
 GROUPS: Dict[str, str] = {
@@ -143,6 +163,7 @@ GROUPS: Dict[str, str] = {
     "transition": "AOI 전이·시선 엔트로피",
     "timeseries": "시계열 역학 (K·시간창)",
     "spatial": "공간 분산·스캔패스",
+    "scene": "장면 요소 · 시선 매칭",
     "statistics": "통계 검정",
     "figures": "출판용 그림",
 }
@@ -435,6 +456,51 @@ METHODOLOGY: Dict[str, Dict[str, Any]] = dict(
             reference="cristino2010",
             note="조건 내 비교",
         ),
+        # --------------------------------------------------------------- scene
+        _record(
+            "scene_segmentation_rule",
+            "장면 요소 분할 (규칙 기반)",
+            "scene",
+            "class map",
+            "딥러닝 시맨틱 분할이 아니라 색채·위치 규칙(ExG 과잉녹색 지수, 상단 45%·청색·명도, 무채색 포화도, 난색 R−B)으로 픽셀을 6개 클래스(vegetation·sky·water·built·earth·unclassified)에 배정하는 휴리스틱입니다. 색조명·필터·특이 팔레트에서 오분류되며, 나무와 관목이나 창문과 벽을 구별하지 못합니다. 탐색적 1차 분할로만 읽고, 자체 마스크가 있으면 외부 마스크로 대체하세요.",
+            kind="exploratory",
+            formula="ExG = 2G − R − B ≥ 20 & G ≥ 45 & G ≥ B → vegetation · 상단 45% & B−R ≥ 10 & B ≥ G & R+G+B ≥ 330 → sky · 하단 & B−R ≥ 12 & B ≥ G−5 → water · max−min ≤ 30 & 165 ≤ R+G+B ≤ 720 → built · R−B ≥ 20 & R ≥ G−5 → earth · 그 외 unclassified",
+            reference="woebbecke1995",
+            note="ExG · Meyer & Neto 2008 병기",
+        ),
+        _record(
+            "external_scene_mask",
+            "외부 장면 마스크",
+            "scene",
+            "class map",
+            "연구자가 직접 만든(SAM·SegFormer·수작업 등) 분할 마스크를 그대로 받습니다. GAZERA는 마스크의 품질을 검증하지 않으며, 클래스 순서(vegetation·sky·water·built·earth·unclassified)는 마스크 파일의 약속을 따릅니다. 다른 해상도의 마스크는 최근접 이웃으로 장면 크기에 맞춥니다.",
+            kind="derived",
+            formula="PNG(회색조 = 클래스 인덱스 또는 클래스 색상 최근접) · JSON {'classes': [...], 'mask': [[...]]}",
+            reference="kirillov2023",
+            note="SegFormer(xie2021) 등 외부 마스크 연동",
+        ),
+        _record(
+            "gaze_scene_match",
+            "시선–장면 요소 매칭",
+            "scene",
+            "ms · % · count",
+            "응시 구간의 중심점과 유효 원시 샘플을 마스크 클래스에 매핑해 요소별 면적 비율(area_pct), 체류 시간·비율(dwell_pct), 응시 횟수, 평균 응시 지속시간, 평균 동공(mm), 평균 K-계수, 원시 샘플 비율(sample_pct)을 냅니다. 마스크 품질과 분류 규칙의 오류를 그대로 물려받으며, 화면 밖 좌표는 unclassified로, unclassified도 체류 비율의 분모에 포함됩니다. K-계수는 recording 내 표준점수라 짝이 3개 미만이면 NaN입니다.",
+            kind="derived",
+            formula="ix = floor(x / screen_w · mask_w), iy = floor(y / screen_h · mask_h) → class · dwell_pct = 100 · dwell_ms / Σ fixation.duration_ms",
+            reference="holmqvist2011",
+            note="fixation 중심점 · 유효 원시 샘플",
+        ),
+        _record(
+            "attention_index",
+            "주의 집중 지수 (attention_index)",
+            "scene",
+            "ratio",
+            "면적 비율 대비 체류 비율, 즉 dwell_pct / area_pct입니다. 1보다 크면 면적보다 시선이 더 몰렸고(<1 비집중), 1이면 면적에 비례했습니다. 마스크 경계와 크기에 의존하므로 작은 클래스는 값이 크게 튀고 큰 클래스는 희석됩니다. 선호·주의의 확정적 증거가 아니라 탐색 지표이며, 항상 dwell_pct·면적과 함께 읽습니다.",
+            kind="exploratory",
+            formula="attention_index = dwell_pct / area_pct  (>1 집중 · <1 비집중)",
+            reference="reinecke2008",
+            note="면적 대비 체류 비율",
+        ),
         # --------------------------------------------------------- statistics
         _record(
             "shapiro_wilk",
@@ -597,9 +663,30 @@ METHODOLOGY: Dict[str, Dict[str, Any]] = dict(
             "그림 내보내기",
             "figures",
             "file",
-            "matplotlib(Agg)로 그려 SVG와 PNG를 동시에 냅니다. PNG 기본값은 600 dpi이고, SVG는 글자를 텍스트로 남겨 출판사 편집이 가능합니다. 그림에 찍히는 수치는 표·JSON과 같은 계산에서 나오므로 서로 어긋나지 않습니다.",
-            formula="fig.savefig(svg, metadata Date=None) · fig.savefig(png, dpi=600)",
-            note="matplotlib는 선택 의존성",
+            "matplotlib(Agg)로 그려 SVG·PNG·PDF를 냅니다. PNG 기본값은 600 dpi이고, SVG는 글자를 텍스트로 남겨 출판사 편집이 가능합니다. 그림에 찍히는 수치는 표·JSON과 같은 계산에서 나오므로 서로 어긋나지 않습니다.",
+            formula="fig.savefig(svg, metadata Date=None) · fig.savefig(png, dpi=600) · fig.savefig(pdf)",
+            note="matplotlib는 선택 의존성 · --plot-format svg,png,pdf",
+        ),
+        _record(
+            "figure_pdf_export",
+            "PDF 벡터 그림 내보내기",
+            "figures",
+            "file",
+            "matplotlib의 PDF 백엔드로 벡터 PDF를 만듭니다. 글자·축·타원·AOI 상자는 벡터로 남고, 히트맵·장면 레이어처럼 픽셀 데이터인 층은 래스터 이미지로 PDF 안에 들어갑니다. PDF 메타데이터의 생성 시각은 지워 재현 가능하게 합니다.",
+            kind="derived",
+            formula="fig.savefig(pdf, metadata={'CreationDate': None, 'Creator': None})",
+            note="--plot-format svg,png,pdf",
+        ),
+        _record(
+            "scene_gaze_figure",
+            "장면–시선 매칭 그림",
+            "figures",
+            "SVG · PNG · PDF",
+            "장면 분할 마스크(원본 이미지가 있으면 반투명 합성) 위에 응시 점을 크기(지속시간)와 함께 그리고, 요소별 area_pct와 dwell_pct를 나란히 비교하는 막대를 그립니다. 규칙 기반 마스크(또는 외부 마스크)의 오류와 장면–시선 매칭의 경계를 그대로 물려받습니다.",
+            kind="exploratory",
+            formula="mask overlay + fixation markers(size ∝ duration) + bars(area_pct vs dwell_pct)",
+            reference="woebbecke1995",
+            note="--plot-lang ko|en · SVG/PNG/PDF",
         ),
     ]
 )

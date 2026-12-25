@@ -1,9 +1,10 @@
-"""Publication figures: heatmap + BCEA, scanpath and time-bin trends.
+"""Publication figures: heatmap + BCEA, scanpath, time-bin trends and scene gaze.
 
 A result that only exists in a table is hard to put in a paper.  This module
-turns one analysis run into three figures, each written twice — as **SVG** (vector
-text stays editable in Illustrator/Inkscape, which most journals want) and as a
-**high-resolution PNG** (default 600 dpi, the usual print requirement):
+turns one analysis run into figures, each written three ways — as **SVG** (vector
+text stays editable in Illustrator/Inkscape, which most journals want), as a
+**high-resolution PNG** (default 600 dpi, the usual print requirement) and, from
+v0.5, as a **PDF** vector file (``--plot-format svg,png,pdf``):
 
 ``heatmap_bcea``
     Gaze density over the stimulus, with the bivariate contour ellipse (BCEA) at
@@ -14,6 +15,16 @@ text stays editable in Illustrator/Inkscape, which most journals want) and as a
 ``timeseries``
     Per time bin: mean coefficient K (ambient/focal) on one panel and the pupil
     change on the other, one line per condition.
+``scene_gaze``
+    The rule-based (or external) scene-element mask over the stimulus, fixation
+    markers scaled by duration, and bars of ``area_pct`` against ``dwell_pct`` per
+element.  Drawn only when the analysis ran with a scene (``--scene``).
+
+Languages
+---------
+``lang="ko"`` (default) or ``lang="en"`` switches titles, axis labels, legends,
+footers and captions (``--plot-lang ko|en``).  Scene class names follow the same
+switch; AOI names and recording labels stay as they are in the data.
 
 Why matplotlib
 --------------
@@ -37,6 +48,11 @@ Boundaries
 * The time-bin panel inherits every boundary of ``timeseries.py``: bins are
   relative to the recording start, K is standardised inside each recording, and
   the pupil change is not corrected for luminance or viewing distance.
+* The scene–gaze figure carries the boundary of ``scene.py``: the mask is a
+  colour/position heuristic (or an external mask supplied by the researcher), the
+  fixation markers show one recording and ``attention_index`` is exploratory.
+* The PDF keeps text and shapes as vectors; raster layers (the heat layer, the
+  scene/mask image) stay raster inside the PDF, as they do in the SVG.
 
 License: MIT · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University
 """
@@ -56,18 +72,34 @@ from . import provenance
 
 __all__ = [
     "FIGURE_FORMATS",
+    "SUPPORTED_LANGS",
     "FigureArtifact",
     "FigureBackendError",
     "bcea_ellipse",
     "export_figures",
     "heatmap_bcea_figure",
     "scanpath_figure",
+    "scene_gaze_figure",
     "timeseries_figure",
     "figure_backend_available",
 ]
 
 #: Formats written for every figure.
-FIGURE_FORMATS: tuple[str, ...] = ("svg", "png")
+FIGURE_FORMATS: tuple[str, ...] = ("svg", "png", "pdf")
+
+#: Languages supported for figure titles, labels, legends and captions.
+SUPPORTED_LANGS: tuple[str, ...] = ("ko", "en")
+
+
+def _norm_lang(lang: str | None) -> str:
+    value = (lang or "ko").strip().lower()
+    if value not in SUPPORTED_LANGS:
+        raise ValueError(f"unsupported plot language: {lang!r} (use ko or en)")
+    return value
+
+
+def _L(lang: str, ko: str, en: str) -> str:
+    return en if lang == "en" else ko
 
 #: Print resolution used for the PNG files.
 DEFAULT_DPI = 600
@@ -262,6 +294,7 @@ class FigureArtifact:
     caption: str
     svg: bytes = b""
     png: bytes = b""
+    pdf: bytes = b""
     meta: dict[str, Any] = field(default_factory=dict)
     paths: dict[str, Path] = field(default_factory=dict)
 
@@ -290,30 +323,36 @@ class FigureArtifact:
             "name": self.name,
             "caption": self.caption,
             "files": {fmt: str(path) for fmt, path in self.paths.items()},
-            "bytes": {"svg": len(self.svg), "png": len(self.png)},
+            "bytes": {"svg": len(self.svg), "png": len(self.png), "pdf": len(self.pdf)},
             **self.meta,
         }
 
 
-def _render(plt, fig, *, name: str, caption: str, dpi: int, meta: dict[str, Any]) -> FigureArtifact:
+def _render(
+    plt, fig, *, name: str, caption: str, dpi: int, meta: dict[str, Any], lang: str = "ko"
+) -> FigureArtifact:
     svg_buf = io.BytesIO()
     fig.savefig(svg_buf, format="svg", metadata={"Date": None, "Creator": None})
     png_buf = io.BytesIO()
     fig.savefig(png_buf, format="png", dpi=int(dpi), facecolor="white")
+    pdf_buf = io.BytesIO()
+    fig.savefig(pdf_buf, format="pdf", metadata={"CreationDate": None, "Creator": None})
     plt.close(fig)
     return FigureArtifact(
         name=name,
         caption=caption,
         svg=svg_buf.getvalue(),
         png=png_buf.getvalue(),
-        meta={"dpi": int(dpi), **meta},
+        pdf=pdf_buf.getvalue(),
+        meta={"dpi": int(dpi), "lang": lang, **meta},
     )
 
 
-def _footer(fig, *, source: str, extra: str = "") -> None:
+def _footer(fig, *, source: str, extra: str = "", lang: str = "ko") -> None:
+    label = _L(lang, "출처", "source")
     text = (
         f"GAZERA v{provenance_version()} · MIT · FEI · HEL Lab, Gyeongsang National University  |  "
-        f"source: {source}"
+        f"{label}: {source}"
     )
     if extra:
         text = f"{text}  |  {extra}"
@@ -445,8 +484,10 @@ def heatmap_bcea_figure(
     condition: str | None = None,
     dpi: int = DEFAULT_DPI,
     bins: int = 200,
+    lang: str = "ko",
 ) -> FigureArtifact:
     """Gaze-density heatmap of one recording with 68% / 95% BCEA ellipses."""
+    lang = _norm_lang(lang)
     plt = _plt()
     _style(plt)
     from matplotlib.patches import Ellipse, Rectangle
@@ -478,8 +519,8 @@ def heatmap_bcea_figure(
     )
     ax.set_xlim(0.0, screen[0])
     ax.set_ylim(screen[1], 0.0)
-    ax.set_xlabel("gaze x (px)")
-    ax.set_ylabel("gaze y (px)")
+    ax.set_xlabel(_L(lang, "시선 x (px)", "gaze x (px)"))
+    ax.set_ylabel(_L(lang, "시선 y (px)", "gaze y (px)"))
 
     for aoi in _aois(result):
         x = aoi["x"] * screen[0]
@@ -519,9 +560,14 @@ def heatmap_bcea_figure(
         (handle,) = ax.plot([], [], color=color, linestyle=style, linewidth=1.2, label=label)
         legend_handles.append(handle)
 
+    fix_text = (
+        _L(lang, f"응시 {len(fixations)}회", f"{len(fixations)} fixations")
+        if len(fixations)
+        else _L(lang, "응시 없음", "no fixations")
+    )
     ax.set_title(
-        f"Gaze density with BCEA — {_label(meta)}"
-        + (f" · {len(fixations)} fixations" if len(fixations) else " · no fixations"),
+        _L(lang, f"시선 밀도와 BCEA — {_label(meta)}", f"Gaze density with BCEA — {_label(meta)}")
+        + f" · {fix_text}",
         loc="left",
     )
     if legend_handles:
@@ -537,14 +583,23 @@ def heatmap_bcea_figure(
     _footer(
         fig,
         source=str(getattr(result.data, "meta", {}).get("filename") or "(unnamed)"),
-        extra=(
+        extra=_L(
+            lang,
+            f"{len(xs):,} 유효 샘플 · 이 recording 상대 밀도 · 타원은 응시 중심점의 정규분포 가정",
             f"{len(xs):,} valid samples · density relative to this recording · "
-            "ellipses summarise fixation centroids (normal theory)"
+            "ellipses summarise fixation centroids (normal theory)",
         ),
+        lang=lang,
     )
     caption = (
-        f"힛트맵과 BCEA(68%·95%) — {_label(meta)}, 응시 {len(fixations)}회. "
-        "색은 이 recording 안에서의 상대 밀도이며, 타원은 응시 중심점의 정규분포 가정 아래 면적입니다."
+        _L(
+            lang,
+            f"히트맵과 BCEA(68%·95%) — {_label(meta)}, 응시 {len(fixations)}회. "
+            "색은 이 recording 안에서의 상대 밀도이며, 타원은 응시 중심점의 정규분포 가정 아래 면적입니다.",
+            f"Heatmap and BCEA (68%/95%) — {_label(meta)}, {len(fixations)} fixations. "
+            "Colour is relative density within this recording; the ellipses are areas under a normal "
+            "assumption on fixation centroids.",
+        )
     )
     return _render(
         plt,
@@ -553,6 +608,7 @@ def heatmap_bcea_figure(
         caption=caption,
         dpi=dpi,
         meta={"recording": meta, "n_fixations": int(len(fixations)), "n_samples": int(len(xs))},
+        lang=lang,
     )
 
 
@@ -567,8 +623,10 @@ def scanpath_figure(
     dpi: int = DEFAULT_DPI,
     max_fixations: int = 40,
     number_limit: int = 15,
+    lang: str = "ko",
 ) -> FigureArtifact:
     """Numbered fixation sequence, saccade path and AOI boxes of one recording."""
+    lang = _norm_lang(lang)
     plt = _plt()
     _style(plt)
     from matplotlib.patches import Rectangle
@@ -588,8 +646,8 @@ def scanpath_figure(
     ax.set_xlim(0.0, screen[0])
     ax.set_ylim(screen[1], 0.0)
     ax.set_aspect("equal")
-    ax.set_xlabel("gaze x (px)")
-    ax.set_ylabel("gaze y (px)")
+    ax.set_xlabel(_L(lang, "시선 x (px)", "gaze x (px)"))
+    ax.set_ylabel(_L(lang, "시선 y (px)", "gaze y (px)"))
 
     for aoi in _aois(result):
         x = aoi["x"] * screen[0]
@@ -616,20 +674,34 @@ def scanpath_figure(
 
     total_duration = float(visible["duration_ms"].sum())
     ax.set_title(
-        f"Scanpath — {_label(meta)} · {len(visible)} of {len(fixations)} fixations",
+        _L(
+            lang,
+            f"스캔패스 — {_label(meta)} · {len(visible)}/{len(fixations)} 응시",
+            f"Scanpath — {_label(meta)} · {len(visible)} of {len(fixations)} fixations",
+        ),
         loc="left",
     )
     _footer(
         fig,
         source=str(getattr(result.data, "meta", {}).get("filename") or "(unnamed)"),
-        extra=(
+        extra=_L(
+            lang,
+            f"I-VT 임계값은 설정을 따름 · 응시 {total_duration / 1000:.1f} s 표시 · "
+            f"표식 크기는 지속시간에 비례, 첫 응시는 검정, 번호는 {min(len(xs), int(number_limit))}개까지",
             f"I-VT threshold inherited from config · {total_duration / 1000:.1f} s of fixations shown · "
-            f"markers scale with duration, first fixation dark, numbering stops at {min(len(xs), int(number_limit))}"
+            f"markers scale with duration, first fixation dark, numbering stops at {min(len(xs), int(number_limit))}",
         ),
+        lang=lang,
     )
     caption = (
-        f"스캔패스 — {_label(meta)}, 응시 {len(fixations)}회 중 {len(visible)}회 표시(처음 {min(len(xs), int(number_limit))}개 번호). "
-        "표식 크기는 응시 지속시간, 선은 도약 경로, 점선 상자는 AOI 경계입니다."
+        _L(
+            lang,
+            f"스캔패스 — {_label(meta)}, 응시 {len(fixations)}회 중 {len(visible)}회 표시(처음 {min(len(xs), int(number_limit))}개 번호). "
+            "표식 크기는 응시 지속시간, 선은 도약 경로, 점선 상자는 AOI 경계입니다.",
+            f"Scanpath — {_label(meta)}, {len(visible)} of {len(fixations)} fixations shown "
+            f"(first {min(len(xs), int(number_limit))} numbered). Marker size is fixation duration, the line is "
+            "the saccade path and dashed boxes are AOI boundaries.",
+        )
     )
     return _render(
         plt,
@@ -638,6 +710,7 @@ def scanpath_figure(
         caption=caption,
         dpi=dpi,
         meta={"recording": meta, "n_fixations": int(len(fixations)), "n_shown": int(len(visible))},
+        lang=lang,
     )
 
 
@@ -649,6 +722,7 @@ def timeseries_figure(
     *,
     dpi: int = DEFAULT_DPI,
     show_focal_ratio: bool = True,
+    lang: str = "ko",
 ) -> FigureArtifact:
     """Per time bin: mean coefficient K (with focal ratio) and pupil change.
 
@@ -656,6 +730,7 @@ def timeseries_figure(
     condition (and, on a right-hand axis, the share of pairs with ``K > 0``), the
     lower one the pupil change in mm against the recording's own baseline.
     """
+    lang = _norm_lang(lang)
     plt = _plt()
     _style(plt)
 
@@ -686,7 +761,7 @@ def timeseries_figure(
 
     ax_k.axhline(0.0, color="#3d3b36", linewidth=0.7)
     ax_k.fill_between([bins["mid_s"].min(), bins["mid_s"].max()], 0, 0.02, color="#d97757", alpha=0.0)
-    ax_k.set_ylabel("mean coefficient K")
+    ax_k.set_ylabel(_L(lang, "평균 K-계수", "mean coefficient K"))
     ax_k.text(0.995, 0.05, "K > 0 focal · K < 0 ambient", transform=ax_k.transAxes, ha="right", va="bottom", fontsize=6.5, color="#6b6a66")
     ax_k.legend(loc="upper left", ncol=min(3, len(conditions)), fontsize=6.5)
 
@@ -703,17 +778,21 @@ def timeseries_figure(
                 alpha=0.8,
             )
         ax_ratio.set_ylim(-0.02, 1.02)
-        ax_ratio.set_ylabel("focal ratio (dashed)", fontsize=7)
+        ax_ratio.set_ylabel(_L(lang, "Focal 비율 (점선)", "focal ratio (dashed)"), fontsize=7)
         ax_ratio.tick_params(labelsize=6.5)
 
     ax_p.axhline(0.0, color="#3d3b36", linewidth=0.7)
     ax_p.set_ylabel("Δpupil (mm)")
-    ax_p.set_xlabel("time from recording start (s)")
+    ax_p.set_xlabel(_L(lang, "기록 시작부터의 시간 (s)", "time from recording start (s)"))
     baseline = getattr(timeseries, "baseline_ms", None)
     ax_p.text(
         0.995,
         0.05,
-        f"baseline: first {baseline:g} ms" if baseline else "baseline: first bin",
+        (
+            _L(lang, f"기준선: 첫 {baseline:g} ms", f"baseline: first {baseline:g} ms")
+            if baseline
+            else _L(lang, "기준선: 첫 구간", "baseline: first bin")
+        ),
         transform=ax_p.transAxes,
         ha="right",
         va="bottom",
@@ -726,16 +805,34 @@ def timeseries_figure(
         for edge in edges:
             ax.axvline(edge / 1000.0, color="#c9c5b8", linewidth=0.5, zorder=0)
 
-    ax_k.set_title(f"Ambient / focal dynamics — {len(conditions)} condition(s), {len(edges) - 1} time bins", loc="left")
+    ax_k.set_title(
+        _L(
+            lang,
+            f"Ambient / Focal 역학 — 조건 {len(conditions)}개 · 시간창 {len(edges) - 1}개",
+            f"Ambient / focal dynamics — {len(conditions)} condition(s), {len(edges) - 1} time bins",
+        ),
+        loc="left",
+    )
     _footer(
         fig,
         source=str(getattr(result.data, "meta", {}).get("filename") or "(unnamed)"),
-        extra="K is standardised inside each recording; Δpupil is not luminance-corrected",
+        extra=_L(
+            lang,
+            "K는 recording 안에서 표준화 · Δpupil은 조도 미보정",
+            "K is standardised inside each recording; Δpupil is not luminance-corrected",
+        ),
+        lang=lang,
     )
     caption = (
-        f"시간창별 K-계수와 동공 변화 — 구간 {len(edges) - 1}개, 조건 {len(conditions)}개. "
-        "실선은 구간 평균 K(위)·Δpupil(mm, 아래), 점선은 Focal 비율(K>0)입니다. "
-        "K는 recording마다 표준화되므로 값의 크기보다 추이를 읽습니다."
+        _L(
+            lang,
+            f"시간창별 K-계수와 동공 변화 — 구간 {len(edges) - 1}개, 조건 {len(conditions)}개. "
+            "실선은 구간 평균 K(위)·Δpupil(mm, 아래), 점선은 Focal 비율(K>0)입니다. "
+            "K는 recording마다 표준화되므로 값의 크기보다 추이를 읽습니다.",
+            f"Time-bin coefficient K and pupil change — {len(edges) - 1} bins, {len(conditions)} condition(s). "
+            "Solid lines are the bin-mean K (top) and Δpupil in mm (bottom); the dashed line is the focal "
+            "ratio (K > 0). K is standardised inside each recording, so read its trend rather than its size.",
+        )
     )
     return _render(
         plt,
@@ -744,6 +841,175 @@ def timeseries_figure(
         caption=caption,
         dpi=dpi,
         meta={"n_bins": int(len(edges) - 1), "conditions": conditions, "baseline_ms": baseline},
+        lang=lang,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# 4. scene elements + gaze
+# --------------------------------------------------------------------------- #
+def scene_gaze_figure(
+    result: Any,
+    *,
+    subject: str | None = None,
+    condition: str | None = None,
+    dpi: int = DEFAULT_DPI,
+    lang: str = "ko",
+) -> FigureArtifact:
+    """Scene-element mask over the stimulus, fixation markers and area vs dwell bars."""
+    from . import scene as scene_mod
+
+    lang = _norm_lang(lang)
+    scene = getattr(result, "scene", None)
+    if scene is None:
+        raise ValueError("no scene analysis in this result — run analyze with a scene (--scene NAME_OR_PATH)")
+    plt = _plt()
+    _style(plt)
+    from matplotlib.patches import Patch
+
+    meta, segments = _pick_recording(result, subject=subject, condition=condition)
+    fixations = segments[segments["type"] == "fixation"].sort_values("start_ms")
+    screen = _screen(result)
+    mask = np.asarray(scene.mask)
+    mask_h, mask_w = int(mask.shape[0]), int(mask.shape[1])
+    class_rgb = np.array([scene_mod.CLASS_RGB[name] for name in scene_mod.CLASSES], dtype=float) / 255.0
+    mask_rgb = class_rgb[np.clip(mask, 0, len(scene_mod.CLASSES) - 1)]
+    if scene.image is not None:
+        image = np.asarray(scene.image, dtype=float)[:, :, :3] / 255.0
+        if image.shape[:2] == mask_rgb.shape[:2]:
+            display = 0.5 * image + 0.5 * mask_rgb
+        else:  # pragma: no cover - mismatched image size falls back to the mask
+            display = mask_rgb
+    else:
+        display = mask_rgb
+
+    sx = pd.to_numeric(fixations["center_x"], errors="coerce").to_numpy(float) if len(fixations) else np.array([])
+    sy = pd.to_numeric(fixations["center_y"], errors="coerce").to_numpy(float) if len(fixations) else np.array([])
+    sd = pd.to_numeric(fixations["duration_ms"], errors="coerce").to_numpy(float) if len(fixations) else np.array([])
+
+    def _class_of(x: float, y: float) -> int:
+        if not (math.isfinite(x) and math.isfinite(y)) or screen[0] <= 0 or screen[1] <= 0:
+            return len(scene_mod.CLASSES) - 1
+        fx = x / screen[0] * mask_w
+        fy = y / screen[1] * mask_h
+        if fx < 0 or fy < 0 or fx >= mask_w or fy >= mask_h:
+            return len(scene_mod.CLASSES) - 1
+        return int(mask[int(fy), int(fx)])
+
+    fix_class = np.array([_class_of(x, y) for x, y in zip(sx, sy)], dtype=int) if len(sx) else np.array([], dtype=int)
+
+    fig, (ax_img, ax_bar) = plt.subplots(
+        1,
+        2,
+        figsize=(10.4, 4.9),
+        gridspec_kw={"width_ratios": [1.32, 1.0], "wspace": 0.22},
+    )
+    ax_img.imshow(display, extent=(0.0, screen[0], screen[1], 0.0), aspect="equal", interpolation="nearest")
+    ax_img.set_xlim(0.0, screen[0])
+    ax_img.set_ylim(screen[1], 0.0)
+    ax_img.set_xlabel(_L(lang, "시선 x (px)", "gaze x (px)"))
+    ax_img.set_ylabel(_L(lang, "시선 y (px)", "gaze y (px)"))
+    if len(sx):
+        sizes = np.clip(sd / 8.0, 18.0, 150.0)
+        colors = [tuple(class_rgb[c]) for c in fix_class]
+        ax_img.scatter(sx, sy, s=sizes, c=colors, edgecolor="#faf9f5", linewidth=0.7, zorder=3)
+        ax_img.scatter(sx[:1], sy[:1], s=sizes[:1] * 1.6, facecolor="#141413", edgecolor="#faf9f5", linewidth=0.8, zorder=4)
+    ax_img.set_title(
+        _L(
+            lang,
+            f"장면 요소와 시선 — {_label(meta)} · 응시 {len(fixations)}회",
+            f"Scene elements and gaze — {_label(meta)} · {len(fixations)} fixations",
+        ),
+        loc="left",
+    )
+    used = [
+        name
+        for i, name in enumerate(scene_mod.CLASSES)
+        if (mask == i).any() and (i in set(int(v) for v in fix_class) or scene.elements.iloc[i]["area_pct"] >= 1.0)
+    ]
+    handles = [
+        Patch(facecolor=class_rgb[scene_mod.CLASS_INDEX[name]], edgecolor="#6b6a66", linewidth=0.4, label=scene_mod.CLASS_LABELS[name][1 if lang == "en" else 0])
+        for name in used
+    ]
+    if handles:
+        ax_img.legend(
+            handles=handles,
+            loc="lower left",
+            ncol=2,
+            fontsize=6.3,
+            frameon=True,
+            facecolor="#faf9f5",
+            framealpha=0.82,
+            edgecolor="#c9c5b8",
+        )
+
+    elements = scene.elements
+    order = [
+        i
+        for i, name in enumerate(scene_mod.CLASSES)
+        if (elements.iloc[i]["area_pct"] > 0) or (elements.iloc[i]["dwell_pct"] > 0) or (elements.iloc[i]["fixation_count"] > 0)
+    ]
+    names = [scene_mod.CLASS_LABELS[scene_mod.CLASSES[i]][1 if lang == "en" else 0] for i in order][::-1]
+    area_vals = [float(elements.iloc[i]["area_pct"]) for i in order][::-1]
+    dwell_vals = [float(elements.iloc[i]["dwell_pct"]) for i in order][::-1]
+    ypos = np.arange(len(order), dtype=float)
+    bar_h = 0.36
+    ax_bar.barh(ypos + bar_h / 2, area_vals, height=bar_h, color="#cfc9ba", edgecolor="#8c8677", linewidth=0.5, label=_L(lang, "면적 %", "area %"))
+    ax_bar.barh(
+        ypos - bar_h / 2,
+        dwell_vals,
+        height=bar_h,
+        color=[tuple(class_rgb[i]) for i in order[::-1]],
+        edgecolor="#3d3b36",
+        linewidth=0.5,
+        label=_L(lang, "체류 %", "dwell %"),
+    )
+    for y, a, d in zip(ypos, area_vals, dwell_vals):
+        ax_bar.text(a + 1.0, y + bar_h / 2, f"{a:.1f}", va="center", fontsize=6.2, color="#3d3b36")
+        ax_bar.text(d + 1.0, y - bar_h / 2, f"{d:.1f}", va="center", fontsize=6.2, color="#26251f")
+    ax_bar.set_yticks(ypos)
+    ax_bar.set_yticklabels(names)
+    ax_bar.set_xlim(0, max(1.0, max(area_vals + dwell_vals, default=1.0)) * 1.18)
+    ax_bar.set_xlabel(_L(lang, "화면 비율 (%)", "share of screen (%)"))
+    ax_bar.legend(loc="lower right", fontsize=6.5)
+    ax_bar.set_title(_L(lang, "요소별 면적 대비 체류", "Area share vs dwell share"), loc="left")
+    ax_bar.grid(axis="x", color="#e6e2d8", linewidth=0.5, zorder=0)
+    ax_bar.set_axisbelow(True)
+
+    _footer(
+        fig,
+        source=str(getattr(result.data, "meta", {}).get("filename") or "(unnamed)"),
+        extra=_L(
+            lang,
+            f"장면 {scene.name} · 분할 {scene.method} · 규칙 기반 휴리스틱(시맨틱 분할 아님) · "
+            "attention_index = 체류% / 면적%",
+            f"scene {scene.name} · segmentation {scene.method} · rule-based heuristic, not semantic "
+            "segmentation · attention_index = dwell% / area%",
+        ),
+        lang=lang,
+    )
+    caption = _L(
+        lang,
+        f"장면 요소와 시선 매칭 — {scene.name} ({scene.method}), {_label(meta)}, 응시 {len(fixations)}회. "
+        "마스크는 규칙 기반 색채·위치 휴리스틱 또는 외부 마스크이며, 막대는 요소별 면적%와 체류%이고 "
+        "attention_index = 체류% / 면적%는 탐색 지표입니다.",
+        f"Scene elements and gaze matching — {scene.name} ({scene.method}), {_label(meta)}, "
+        f"{len(fixations)} fixations. The mask is a rule-based colour/position heuristic or an external "
+        "mask; bars compare area % with dwell % per element and attention_index = dwell% / area% is exploratory.",
+    )
+    return _render(
+        plt,
+        fig,
+        name="scene_gaze",
+        caption=caption,
+        dpi=dpi,
+        meta={
+            "recording": meta,
+            "n_fixations": int(len(fixations)),
+            "scene": scene.name,
+            "segmentation": scene.method,
+        },
+        lang=lang,
     )
 
 
@@ -756,19 +1022,26 @@ def export_figures(
     dpi: int = DEFAULT_DPI,
     subject: str | None = None,
     condition: str | None = None,
-    names: Sequence[str] = ("heatmap_bcea", "scanpath", "timeseries"),
+    names: Sequence[str] | None = None,
     strict: bool = False,
+    lang: str = "ko",
 ) -> list[FigureArtifact]:
     """Render and write the requested figures; returns the artifacts.
 
-    A figure whose input is missing (no fixations for that recording, no time-bin
-    analysis) is skipped unless ``strict`` is set, so a partially configured run
-    still produces the figures it can.  Each artifact records the paths it wrote.
+    Default figures are heatmap+BCEA, scanpath, time-bin trends and — when the
+    analysis ran with a scene — the scene–gaze figure.  A figure whose input is
+    missing (no fixations for that recording, no time-bin analysis, no scene) is
+    skipped unless ``strict`` is set, so a partially configured run still outputs
+    what it can.  Each artifact records the paths it wrote.
     """
+    lang = _norm_lang(lang)
+    if names is None:
+        names = ("heatmap_bcea", "scanpath", "timeseries", "scene_gaze")
     builders = {
-        "heatmap_bcea": lambda: heatmap_bcea_figure(result, subject=subject, condition=condition, dpi=dpi),
-        "scanpath": lambda: scanpath_figure(result, subject=subject, condition=condition, dpi=dpi),
-        "timeseries": lambda: timeseries_figure(result, dpi=dpi),
+        "heatmap_bcea": lambda: heatmap_bcea_figure(result, subject=subject, condition=condition, dpi=dpi, lang=lang),
+        "scanpath": lambda: scanpath_figure(result, subject=subject, condition=condition, dpi=dpi, lang=lang),
+        "timeseries": lambda: timeseries_figure(result, dpi=dpi, lang=lang),
+        "scene_gaze": lambda: scene_gaze_figure(result, subject=subject, condition=condition, dpi=dpi, lang=lang),
     }
     artifacts: list[FigureArtifact] = []
     for name in names:

@@ -219,7 +219,7 @@ def test_cli_writes_figures(tmp_path, capsys):
     assert (figures / "gazera_heatmap_bcea.png").exists()
     assert (figures / "gazera_timeseries.png").exists()
     report = (out / "demo_gazera.md").read_text(encoding="utf-8")
-    assert "## 9. 그림 (출판용)" in report
+    assert "## 10. 그림 (출판용)" in report
     assert "gazera_scanpath.svg" in report
 
 

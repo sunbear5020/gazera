@@ -30,10 +30,13 @@ sys.path.insert(0, str(ROOT))
 import gazera_core as gz  # noqa: E402
 
 APP_JS = ROOT / "web" / "app.js"
+APP_HTML = ROOT / "web" / "index.html"
 BEGIN = "/* ==== v0.3 math begin"
 END = "/* ==== v0.3 math end"
 BEGIN_V4 = "/* ==== v0.4 math begin"
 END_V4 = "/* ==== v0.4 math end"
+BEGIN_V5 = "/* ==== v0.5 scene math begin"
+END_V5 = "/* ==== v0.5 scene math end"
 
 AOIS = [
     {"name": "상단", "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.35},
@@ -77,6 +80,15 @@ def v04_js_stats(a: list[float], b: list[float], level: float = 0.95) -> dict:
     context.eval(v04_block())
     context.eval(script)
     return json.loads(context.get("__RESULT"))
+
+
+def v05_block() -> str:
+    """The self-contained v0.5 scene math block from web/app.js."""
+    text = APP_JS.read_text(encoding="utf-8")
+    start = text.index(BEGIN_V5)
+    stop = text.index(END_V5)
+    stop = text.index("\n", stop) + 1
+    return text[start:stop]
 
 
 def python_v04_stats(a: list[float], b: list[float], level: float = 0.95) -> dict:
@@ -373,4 +385,270 @@ if __name__ == "__main__":
     test_v03_block_is_present_and_parses()
     test_web_js_matches_python_core()
     test_web_helpers_match_python_helpers()
+    test_v05_block_is_present_and_parses()
+    test_web_v05_scene_matches_python_core()
+    test_web_v05_demo_scene_classifies()
     print("web_smoke: OK — JS and Python agree")
+
+
+# --------------------------------------------------------------------------- #
+# v0.5 scene segmentation + gaze matching
+# --------------------------------------------------------------------------- #
+def _scene_test_image() -> np.ndarray:
+    """A deterministic 40×24 image that exercises every scene class."""
+    from gazera_core import scene as sc
+
+    palette = {
+        "sky": (150, 195, 230),
+        "vegetation": (52, 118, 46),
+        "built": (150, 148, 142),
+        "earth": (176, 146, 112),
+        "water": (56, 116, 158),
+        "unclassified": (200, 30, 200),
+    }
+    top_cycle = ["sky", "vegetation", "unclassified", "built"]
+    bottom_cycle = ["water", "vegetation", "earth", "built", "vegetation"]
+    img = np.zeros((24, 40, 3), dtype=np.int64)
+    for y in range(24):
+        cycle = top_cycle if y < 10 else bottom_cycle
+        for x in range(40):
+            name = cycle[(x + y) % len(cycle)]
+            base = np.array(palette[name], dtype=np.int64)
+            delta = ((x * 7 + y * 13) % 7) - 3
+            img[y, x] = np.clip(base + delta, 0, 255)
+    arr = img.astype(np.uint8)
+    # make sure the sky/water boundary sits above/below 45% as the rule expects
+    assert (sc.classify_scene(arr) == sc.CLASS_INDEX["sky"]).any()
+    assert (sc.classify_scene(arr) == sc.CLASS_INDEX["water"]).any()
+    return arr
+
+
+def _scene_test_segments() -> list[dict]:
+    """Web-style segments (short keys): 2 subjects × 2 conditions, alternating fix/sac."""
+    rng = np.random.default_rng(20261225)
+    segments: list[dict] = []
+    for subject in ("S1", "S2"):
+        for condition, bias in (("도시숲", 0.35), ("도심 가로", 0.65)):
+            t = 0.0
+            for i in range(10):
+                duration = float(round(140 + rng.uniform(0, 260), 3))
+                cx = float(np.clip(1920 * (bias + rng.normal(0, 0.16)), 10, 1910))
+                cy = float(np.clip(1080 * (rng.uniform(0.05, 0.95) + (0.18 if condition == "도시숲" else -0.05)), 10, 1070))
+                segments.append(
+                    {
+                        "group": f"{subject}|T1|{condition}",
+                        "subject": subject,
+                        "trial": "T1",
+                        "condition": condition,
+                        "type": "fixation",
+                        "start": round(t, 3),
+                        "end": round(t + duration, 3),
+                        "duration": duration,
+                        "cx": round(cx, 3),
+                        "cy": round(cy, 3),
+                        "amplitude": 0.0,
+                    }
+                )
+                t += duration
+                amplitude = float(round(abs(rng.normal(3.0, 1.2)) + 0.2, 3))
+                segments.append(
+                    {
+                        "group": f"{subject}|T1|{condition}",
+                        "subject": subject,
+                        "trial": "T1",
+                        "condition": condition,
+                        "type": "saccade",
+                        "start": round(t, 3),
+                        "end": round(t + 40, 3),
+                        "duration": 40.0,
+                        "cx": round(cx, 3),
+                        "cy": round(cy, 3),
+                        "amplitude": amplitude,
+                    }
+                )
+                t += 40
+    return segments
+
+
+def _scene_test_samples() -> list[dict]:
+    rng = np.random.default_rng(5020)
+    samples = []
+    for i in range(240):
+        valid = bool(rng.random() > 0.08)
+        samples.append(
+            {
+                "x": float(round(rng.uniform(-20, 1940), 3)),
+                "y": float(round(rng.uniform(-10, 1090), 3)),
+                "valid": valid,
+                "pupil": float(round(rng.uniform(2.6, 4.2), 4)) if valid else float("nan"),
+            }
+        )
+    return samples
+
+
+def test_v05_block_is_present_and_parses():
+    block = v05_block()
+    for name in ("function v5ClassifyScene", "function v5MatchGaze", "function v5DemoScene", "function v5AreaPct"):
+        assert name in block
+    assert "document" not in block and "window" not in block
+    # the thresholds mirror gazera_core.scene.RULE_THRESHOLDS
+    assert "vegetation_exg_min: 20" in block and "sky_top_frac: 0.45" in block
+    assert "built_sat_max: 30" in block and "earth_r_minus_b: 20" in block
+
+
+def test_web_v05_scene_matches_python_core():
+    quickjs = pytest.importorskip("quickjs")
+    from gazera_core import scene as sc
+
+    img = _scene_test_image()
+    h, w = img.shape[0], img.shape[1]
+    py_mask = sc.classify_scene(img)
+    py_area = {row["class"]: row["area_pct"] for row in sc.scene_area(py_mask)["classes"]}
+
+    segments = _scene_test_segments()
+    samples = _scene_test_samples()
+    frame = pd.DataFrame(
+        {
+            "gaze_x": [s["x"] for s in samples],
+            "gaze_y": [s["y"] for s in samples],
+            "valid": [s["valid"] for s in samples],
+            "pupil": [s["pupil"] for s in samples],
+        }
+    )
+    seg_df = pd.DataFrame(
+        [
+            {
+                "group": s["group"],
+                "subject": s["subject"],
+                "trial": s["trial"],
+                "condition": s["condition"],
+                "type": s["type"],
+                "start_ms": s["start"],
+                "end_ms": s["end"],
+                "duration_ms": s["duration"],
+                "amplitude_deg": s["amplitude"],
+                "center_x": s["cx"],
+                "center_y": s["cy"],
+            }
+            for s in segments
+        ]
+    )
+    py = sc.gaze_scene_matching(seg_df, mask=py_mask, frame=frame, screen=(1920.0, 1080.0))
+
+    context = quickjs.Context()
+    payload = json.dumps(
+        {
+            "pixels": img.reshape(-1).tolist(),
+            "w": w,
+            "h": h,
+            "segments": segments,
+            "samples": samples,
+        }
+    )
+    script = f"""
+    const __IN = {payload};
+    const mask = v5ClassifyScene(__IN.pixels, __IN.w, __IN.h);
+    const area = v5AreaPct(mask, __IN.w, __IN.h);
+    const m = v5MatchGaze(mask, __IN.w, __IN.h, __IN.segments, __IN.samples, 1920, 1080);
+    __RESULT = JSON.stringify({{ mask: Array.from(mask), area: area.pct, elements: m.elements, byRecording: m.byRecording }});
+    """
+    context.eval(v03_block())
+    context.eval(v05_block())
+    context.eval(script)
+    web = json.loads(context.get("__RESULT"))
+
+    assert web["mask"] == py_mask.reshape(-1).tolist()
+    for name, pct in py_area.items():
+        assert _close(web["area"][sc.CLASS_INDEX[name]], pct, 1e-5), name
+
+    assert len(web["elements"]) == len(py.elements) == 6
+    for js_row, (_, py_row) in zip(web["elements"], py.elements.iterrows()):
+        assert js_row["class"] == py_row["class"]
+        for field in (
+            "area_px",
+            "area_pct",
+            "fixation_count",
+            "dwell_ms",
+            "dwell_pct",
+            "mean_fixation_ms",
+            "pupil_mm",
+            "mean_k",
+            "attention_index",
+            "samples",
+            "sample_pct",
+        ):
+            assert _close(js_row[field], py_row[field], 1e-8), f"{py_row['class']} {field}: {js_row[field]} vs {py_row[field]}"
+
+    py_rec = py.by_recording.reset_index(drop=True)
+    assert len(web["byRecording"]) == len(py_rec)
+    for js_row, py_row in zip(web["byRecording"], py_rec.to_dict(orient="records")):
+        assert js_row["class"] == py_row["class"]
+        assert js_row["condition"] == py_row["condition"]
+        assert js_row["subject"] == py_row["subject"]
+        for field in ("fixation_count", "dwell_ms", "dwell_pct", "mean_fixation_ms", "mean_k", "attention_index"):
+            assert _close(js_row[field], py_row[field], 1e-8), f"rec {py_row.get('subject')} {py_row['class']} {field}"
+
+
+def test_web_v05_demo_scene_classifies():
+    quickjs = pytest.importorskip("quickjs")
+    context = quickjs.Context()
+    context.eval(v05_block())
+    context.eval(
+        """
+        const out = {};
+        for (const name of ['urban_forest', 'urban_street']) {
+          const d = v5DemoScene(name, 160, 90);
+          const m = v5ClassifyScene(d.data, 160, 90);
+          out[name] = v5AreaPct(m, 160, 90).pct;
+        }
+        __RESULT = JSON.stringify(out);
+        """
+    )
+    result = json.loads(context.get("__RESULT"))
+    # class order: vegetation, sky, water, built, earth, unclassified
+    forest = result["urban_forest"]
+    street = result["urban_street"]
+    assert forest[0] > 25 and forest[1] > 10 and forest[2] > 0.5 and forest[4] > 3
+    assert street[3] > 25 and street[1] > 10 and street[0] > 3 and street[2] > 0.3
+    for pcts in (forest, street):
+        assert abs(sum(pcts) - 100.0) < 1e-6
+
+
+def test_web_v05_i18n_and_panel_wiring():
+    import re
+
+    html = APP_HTML.read_text(encoding="utf-8")
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'class="lang-opt is-active"' in html and 'data-lang="en"' in html and 'data-lang="ko"' in html
+    for elem_id in ("sceneCanvas", "sceneElementTable", "sceneChart", "sceneInput", "sceneMaskInput", "dlElementSvg", "dlElementPng", "sceneDemoForest", "sceneDemoStreet"):
+        assert f'id="{elem_id}"' in html, elem_id
+    assert "app.js?v=18" in html and "styles.css?v=18" in html
+    assert "v0.5.0" in html
+    assert "SCHEMA_VERSION = '0.5.0'" in js and "VERSION = '0.5.0'" in js
+    assert "LANG_KEY = 'gazera.lang'" in js
+    assert "localStorage.setItem(LANG_KEY" in js
+
+    # dictionary: ≥ 230 static strings + 25 attributes, key labels present
+    block = js[js.index("/* ==== i18n dictionary begin") : js.index("/* ==== i18n dictionary end")]
+    en_json = block[block.index("const I18N_EN = ") + len("const I18N_EN = ") : block.index("const I18N_ATTR_EN")].strip().rstrip(";")
+    attr_json = block[block.index("const I18N_ATTR_EN = ") + len("const I18N_ATTR_EN = ") :].strip().rstrip(";")
+    en = json.loads(en_json)
+    attr = json.loads(attr_json)
+    assert len(en) >= 230
+    assert len(attr) >= 24
+    for ko, want in (
+        ("워크벤치", "Workbench"),
+        ("장면 요소 & 시선 매칭", "Scene elements & gaze matching"),
+        ("규칙 기반 색채·위치 휴리스틱(ExG 등)이며 딥러닝 시맨틱 분할이 아닙니다. 외부 마스크(SAM·SegFormer 등)를 올리면 같은 파이프라인이 그 마스크로 매칭합니다.", None),
+        ("지표 정의 · 근거 · 경계", "Metric definitions · basis · boundaries"),
+    ):
+        assert ko in en, ko
+        if want:
+            assert en[ko] == want
+    assert attr["언어 선택"] == "Language"
+    # dynamic panel strings use T(ko, en) and boundary texts exist in both languages
+    assert "function T(ko, en)" in js and "function setLang(" in js and "function applyStaticLanguage" in js
+    assert "V5_BOUNDARY_KO" in js and "V5_BOUNDARY_EN" in js
+    assert "rule-based colour/position heuristic" in js or "Rule-based colour/position heuristic" in js or "rule_color_v1" in js
+    assert re.search(r"T\(\s*'[^']*',\s*'[^']*'\)", js)
+

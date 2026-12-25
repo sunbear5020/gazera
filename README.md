@@ -9,7 +9,7 @@ Clean-room, vendor-neutral, **MIT-licensed** research software by
 - Web workbench (browser only, no install): <https://sunbear5020.github.io/gazera/>
 - Workbench source in this repository: [`web/`](web/) — the same files the live site serves
 - Python engine: this repository / this folder (`deploy/gazera/`)
-- Version: **0.4.0 (GAZERA Core)**
+- Version: **0.5.0 (GAZERA Core)**
 
 > GAZERA is an independent open-source project developed by FEI · HEL Lab
 > (Gyeongsang National University) under the MIT License. It is not affiliated
@@ -28,11 +28,29 @@ GAZERA는 **시선추적 장비에서 내보낸 표준 구분자 텍스트(CSV/T
 소프트웨어입니다. v0.2.0은 **AOI 전이행렬·시선 엔트로피**(Krejtz et al.,
 2014)와 **지표 정의·근거·경계(Methodology & Boundaries)**를 더했고, v0.3.0은
 **시계열 역학(Ambient vs Focal K-계수, 시간창 분석)**과 **공간 분산·스캔패스
-(BCEA · NNI · 스캔패스 문자열 유사도)**를 더했으며, **v0.4.0**은 논문에 바로
+(BCEA · NNI · 스캔패스 문자열 유사도)**를 더했고, v0.4.0은 논문에 바로
 넣는 **출판용 그림(SVG·600 dpi PNG)**과 **평균차·효과크기 95% 신뢰구간**,
-**Holm 다중비교 보정(`p_adj`)**을 더했습니다.
+**Holm 다중비교 보정(`p_adj`)**을 더했습니다. **v0.5.0**은 **장면 요소 분할과
+시선–요소 매칭**(규칙 기반 색채·위치 휴리스틱, 외부 마스크 연동), **PDF 벡터
+그림·다국어(ko/en) 그림 캡션**, **웹 워크벤치 KR/EN 토글**을 더했습니다.
 측정·장비 제어 프로그램이 아니라, **이미 측정된 자료를 연구 목적에 맞게 다시
 분석하는 엔진**입니다.
+
+### v0.5.0에서 달라진 것
+
+| 항목 | 내용 |
+| --- | --- |
+| 장면 요소 분할 | `gazera_core/scene.py` — 자극 이미지 픽셀을 **vegetation · sky · water · built · earth · unclassified** 6개 클래스로 분류하는 **규칙 기반 색채·위치 휴리스틱**(ExG = 2G−R−B 등). 딥러닝 시맨틱 분할이 아님을 코드·문서·출처 레지스트리에 명시 |
+| 외부 마스크 | PNG(회색조 클래스 인덱스/클래스 색상) 또는 JSON `{"classes": [...], "mask": [[...]]}`을 `--scene-mask`로 받아 자체 마스크(SAM·SegFormer 등)로 매칭하는 개방형 파이프라인 |
+| 시선–요소 매칭 | 응시 중심점·유효 원시 샘플을 클래스 마스크에 매칭 — `area_pct` · `dwell_ms` · `dwell_pct` · `fixation_count` · `mean_fixation_ms` · `pupil_mm` · `mean_k` · `attention_index = dwell_pct / area_pct` · `samples/sample_pct` |
+| 데모 장면 2종 | `urban_forest`(도시숲) · `urban_street`(도심 가로)를 코드로 결정론적 생성 — 이미지 파일 없어도 파이프라인·그림·웹 재현 |
+| 출판용 그림 확장 | `--plot-format svg,png,pdf` **PDF 벡터 출력**, `--plot-lang ko|en` **다국어 그림 캡션·축·제목**, 신규 `scene_gaze` 그림(마스크 오버레이 + 응시 점/크기 + area_pct vs dwell_pct 막대) |
+| 출처·스키마 | `provenance.py`에 `scene_segmentation_rule` · `external_scene_mask` · `gaze_scene_match` · `attention_index` · `figure_pdf_export` · `scene_gaze_figure` 등록(총 50지표·26참고문헌), `SCHEMA_VERSION`·`__version__`·pyproject·README·NOTICE **0.5.0** |
+| Excel/JSON/Markdown | Excel `SceneElements` · `SceneByRecording` 신규 시트, JSON `schema_version 0.5.0` + `scene` 블록, Markdown 8장 **장면 요소 · 시선 매칭** |
+| CLI | `--scene urban_forest|urban_street|<이미지>` · `--scene-mask FILE` · `--plot-lang ko|en` · `--plot-format svg,png,pdf` |
+| API | `/api/health` features에 `scene_segmentation`·`external_scene_mask`·`gaze_scene_match`·`attention_index`·`figure_pdf_export`·`plot_lang`·`scene_gaze_figure`, `GET /api/scene`·`GET /api/scene/demo.png`, `/api/analyze`·`/api/export`의 `scene`·`scene_mask` 파일 업로드 |
+| 웹 워크벤치 v0.5 | **상단 KR \| EN 토글**(localStorage `gazera.lang`, 기본 KR)과 **장면 요소 & 시선 매칭 패널**(데모 장면/업로드 이미지 → JS 동일 규칙 분할 → 원본/마스크/시선 오버레이 캔버스, 요소별 표·막대 차트, SVG/PNG 내려받기) |
+| 설계 경계 | 분할은 휴리스틱이고 `attention_index`는 면적 대비 체류 비율(>1 집중 · <1 비집중)의 탐색 지표입니다. 마스크 품질에 전부 의존하며 생태적·의미적 장면 분류의 증거가 아닙니다 |
 
 ### v0.4.0에서 달라진 것
 
@@ -102,8 +120,12 @@ python -m gazera_core demo --out demo.tsv
 # 2) 분석 → Excel(.xlsx 다중 시트) · JSON · CSV · Markdown
 python -m gazera_core analyze demo.tsv --out results
 
-# 2-1) 출판용 그림(SVG + 600 dpi PNG): 히트맵+BCEA · 스캔패스 · 시간창 추이
-python -m gazera_core analyze demo.tsv --out results --plots-dir figures
+# 2-1) 출판용 그림(SVG + 600 dpi PNG + PDF): 히트맵+BCEA · 스캔패스 · 시간창 추이
+python -m gazera_core analyze demo.tsv --out results --plots-dir figures --plot-format svg,png,pdf
+
+# 2-2) 장면 요소 분할 · 시선 매칭 (데모 장면 또는 이미지/외부 마스크)
+python -m gazera_core analyze demo.tsv --out results --scene urban_forest --plots-dir figures --plot-lang en
+python -m gazera_core analyze demo.tsv --out results --scene my_stimulus.png --scene-mask my_mask.png
 
 # 3) 로컬 API
 uvicorn api.server:app --reload --port 8000
@@ -149,13 +171,14 @@ CSV/TSV ──▶ loader ──▶ cleaner ──▶ ivt ──▶ metrics ─�
 | `gazera_core/timeseries.py` | K-계수(Ambient/Focal), 시간창(Time-Bin)별 응시·도약·K·Δpupil·AOI 체류 추이, Focal 비율 트렌드 |
 | `gazera_core/scanpath.py` | BCEA(68%/95%, px²/deg²), NNI(Clark–Evans, 테두리 보정), 스캔패스 문자열 편집 유사도·피험자 간 일치도 |
 | `gazera_core/stats.py` | 기술통계, 정규성(Shapiro-Wilk) 후 t-test/Mann-Whitney/Wilcoxon/ANOVA/Kruskal-Wallis, 효과크기, 평균차·효과크기 95% CI(해석적·부트스트랩), Holm 보정(`p_adj`) |
-| `gazera_core/figures.py` | 출판용 그림 — 히트맵+BCEA, 스캔패스, 시간창 추이를 SVG·고해상도 PNG로 (matplotlib 선택 의존성) |
+| `gazera_core/figures.py` | 출판용 그림 — 히트맵+BCEA, 스캔패스, 시간창 추이, 장면–시선 매칭을 SVG·600 dpi PNG·PDF로, ko/en 캡션 (matplotlib 선택 의존성) |
+| `gazera_core/scene.py` | 장면 요소 분할(규칙 기반 색채·위치 휴리스틱 `rule_color_v1`) · 외부 마스크(PNG/JSON) · 데모 장면 · 시선–요소 매칭 · attention_index |
 | `gazera_core/provenance.py` | 지표·통계의 수식·단위·참고문헌(DOI)·경계(`measured`/`derived`/`exploratory`) |
-| `gazera_core/exporter.py` | Excel 다중 시트(+`Methodology`, `p_adj`·CI 열), CSV(UTF-8 BOM), JSON(`schema_version 0.4.0`), Markdown 보고서(그림 목록) |
+| `gazera_core/exporter.py` | Excel 다중 시트(+`Methodology`, `p_adj`·CI 열, `SceneElements`·`SceneByRecording`), CSV(UTF-8 BOM), JSON(`schema_version 0.5.0`, `scene` 블록), Markdown 보고서(그림 목록·장면 매칭) |
 | `gazera_core/synthetic.py` | 100 % 합성 시선 데이터 생성기 (도시숲 vs 도심 가로, 정답 라벨 포함) |
 | `gazera_core/stimulus.py` | 자극 이미지(정지)·동영상의 RGB 제외 필터 — 좌표별 픽셀 색을 읽어 특정 색 위의 시선을 제외 |
 | `gazera_core/pipeline.py` | 위 전 과정을 하나로 묶는 `analyze()` / `analyze_file()` |
-| `api/server.py` | `/api/health` · `/api/sample` · `/api/analyze` · `/api/export` |
+| `api/server.py` | `/api/health` · `/api/sample` · `/api/analyze` · `/api/export` · `/api/scene` · `/api/scene/demo.png` |
 | `web/` | 설치 없이 쓰는 브라우저 워크벤치 (라이브 사이트와 같은 파일) |
 
 ### 컬럼 자동 매핑
@@ -262,9 +285,9 @@ print(result.rgb_filter.to_dict())   # 제외 건수·비율·색상별 집계·
   **Scanpath similarity**, Fixation by condition, Saccade by condition, **Methodology**
   (+ 자극 RGB 제외를 쓰면 `RGB filter` 시트)
 - `results/<파일명>_gazera.json` — 전체 보고서 (웹/API와 동일 스키마 `gazera.result.v1` +
-  `schema_version: "0.4.0"` + `methodology` 블록)
-- `figures/gazera_*.svg` · `figures/gazera_*.png` — `--plots-dir`을 주면 히트맵+BCEA, 스캔패스,
-  시간창 추이를 SVG(벡터 글자)와 PNG(기본 600 dpi)로 저장
+  `schema_version: "0.5.0"` + `methodology` 블록 + `scene` 블록)
+- `figures/gazera_*.svg` · `figures/gazera_*.png` · `figures/gazera_*.pdf` — `--plots-dir`을 주면 히트맵+BCEA, 스캔패스,
+  시간창 추이(그리고 `--scene`이 있으면 `scene_gaze`)를 SVG(벡터 글자)·PNG(기본 600 dpi)·PDF로 저장. `--plot-lang en`으로 영문 캡션·축
 - `results/<파일명>_gazera.md` — **Markdown 분석 보고서** (데이터·설정, 품질, 응시·도약,
   AOI, 전이·엔트로피, 시계열, 공간, 조건 비교(CI·p_adj), 그림 목록, 지표 정의·근거·경계, 고지).
   `--no-markdown`으로 생략.
@@ -359,8 +382,9 @@ Actions가 다음 푸시부터 자동으로 돕니다. 로컬에서는 `python -
 | 1차 | **GAZERA Core** | 파일 자동 인식, 품질검사, Fixation·Saccade·AOI, 기술통계, Excel 출력 | 완료 (0.1.0) |
 | 2차 | **GAZERA Visual** | Heatmap·Scanpath·응시순서·**AOI 전이행렬·시선 엔트로피**·피험자/집단 비교 | 완료 (0.2.0) · PNG/PDF 출력은 다음 단계 |
 | 2.5차 | **GAZERA Dynamics** | **Ambient/Focal K-계수·시간창 분석**, **BCEA·NNI·스캔패스 유사도** | 완료 (0.3.0) |
-| 2.75차 | **GAZERA Figures & Inference** | **출판용 SVG/PNG 그림**, **평균차·효과크기 95% CI**, **Holm `p_adj`** | **이 버전 (0.4.0)** |
-| 3차 | **GAZERA AI** | 환경영상 자동 분할, 시선–환경요소 매칭, 시선패턴 군집, HRV 등 생리자료 통합 | 설계 단계 |
+| 2.75차 | **GAZERA Figures & Inference** | **출판용 SVG/PNG 그림**, **평균차·효과크기 95% CI**, **Holm `p_adj`** | 완료 (0.4.0) |
+| 2.9차 | **GAZERA Scene (AI Scene 규칙 기반)** | **장면 요소 분할·시선 매칭**, **attention_index**, **외부 마스크(SAM/SegFormer) 연동**, **PDF·다국어 그림**, 웹 KR/EN | **이 버전 (0.5.0)** |
+| 3차 | **GAZERA AI** | 환경영상 자동 분할, 시선–환경요소 매칭, 시선패턴 군집, HRV 등 생리자료 통합 | 진행 중 — v0.5는 규칙 기반 1차 구현 |
 
 > 웹 워크벤치는 1차 기능에 더해 Heatmap/Scanpath **미리보기**를 브라우저
 > Canvas로 제공하고, 그 화면을 그대로 **SVG / 2배 PNG**로 내려받습니다.
@@ -516,7 +540,7 @@ gazera/
 ### Citation
 
 > FEI · HEL Lab (2026). GAZERA: Intelligent Eye-Tracking Data Analytics
-> (Version 0.4.0) [Computer software]. Gyeongsang National University. MIT License.
+> (Version 0.5.0) [Computer software]. Gyeongsang National University. MIT License.
 
 ### Contact
 

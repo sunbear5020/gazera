@@ -59,6 +59,8 @@ as libraries; no code is copied into this repository.
 | statsmodels | BSD-3-Clause | optional statistical models |
 | pingouin | GPL-3.0 (optional, not imported by the core) | optional effect-size checks |
 | openpyxl | MIT | Excel export |
+| Pillow | MIT-CMU (HPND) | reading stimulus images and scene masks |
+| matplotlib | PSF-based (Matplotlib license) | publication figures (SVG · PNG · PDF) |
 | FastAPI | MIT | local API |
 | Uvicorn | BSD-3-Clause | local API server |
 | python-multipart | Apache-2.0 | file uploads in the local API |
@@ -73,5 +75,15 @@ stays usable without it. Install it only if your workflow already uses it.
 If GAZERA contributes to a publication, please cite the software:
 
 > FEI · HEL Lab (2026). GAZERA: Intelligent Eye-Tracking Data Analytics
-> (Version 0.4.0) [Computer software]. Gyeongsang National University.
+> (Version 0.5.0) [Computer software]. Gyeongsang National University.
 > MIT License.
+
+## Scene segmentation (v0.5.0)
+
+The scene-element classifier (`gazera_core/scene.py`, `rule_color_v1`) is
+**original rule-based colour/position code** (excess-green index ExG following
+Woebbecke et al. 1995; brightness, saturation, blue/warm thresholds). It uses no
+pretrained deep-learning model, no vendor scene model and no external weights.
+It is a transparent heuristic, not semantic segmentation; researchers who have
+their own masks (e.g. SAM, SegFormer) can pass them through the external-mask
+input instead.

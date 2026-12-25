@@ -97,8 +97,346 @@
       durationMs: 0,
       bg: null, // 960x540 snapshot used as the heatmap background
     },
+    // v0.5: language + scene-element panel
+    lang: 'ko',
+    scenePanel: {
+      name: 'urban_forest', // demo name, or 'upload'
+      label: '도시숲', // demo label or uploaded file name
+      sourceKind: 'demo', // 'demo' | 'image'
+      imageData: null, // { width, height, data: Uint8ClampedArray } (RGBA)
+      mask: null, // Uint8Array class index (6 classes)
+      maskWidth: 0,
+      maskHeight: 0,
+      maskKind: 'rule', // 'rule' | 'external'
+      maskLabel: '',
+      view: 'gaze', // 'original' | 'mask' | 'gaze'
+      match: null, // result of v5MatchGaze
+    },
   };
   window.GAZERA_STATE = state;
+
+  /* ----------------------------------------------------------- i18n (v0.5) */
+  const LANG_KEY = 'gazera.lang';
+  /* ==== i18n dictionary begin ==== */
+  const I18N_EN = {
+  "워크벤치": "Workbench",
+  "RGB 제외": "RGB exclusion",
+  "분석 결과": "Results",
+  "전이·엔트로피": "Transitions · entropy",
+  "시계열·K": "Time series · K",
+  "BCEA·스캔패스": "BCEA · scanpath",
+  "장면 요소": "Scene elements",
+  "시각화": "Visualisation",
+  "지표": "Metrics",
+  "Python 엔진": "Python engine",
+  "라이선스": "License",
+  "시선추적 장비에서 내보낸": "Load the",
+  "파일을 그대로 불러와 데이터 품질을 점검하고, 자체 I-VT 알고리즘으로 응시(Fixation)·도약(Saccade)을 분류한 뒤 관심영역(AOI) 지표와 조건 간 비교까지 한 화면에서 정리합니다. 파일은": "files exported by any eye tracker, check data quality, classify fixations and saccades with our own I-VT algorithm, and bring AOI metrics and condition comparisons into one screen. Files are",
+  "브라우저 안에서만": "processed only in the browser",
+  "처리되며 어디에도 전송되지 않습니다.": "and never sent anywhere.",
+  "100% 브라우저 실행 · 서버 불필요": "100% in-browser · no server",
+  "클린룸 MIT 라이선스": "Clean-room MIT license",
+  "Tobii AB 비제휴 독립 프로젝트": "Independent of Tobii AB",
+  "합성 데모 데이터 내장": "Synthetic demo data built in",
+  "AOI 전이·시선 엔트로피": "AOI transitions · gaze entropy",
+  "데이터 불러오기": "Load data",
+  "표준 구분자 텍스트(CSV/TSV). 인코딩과 구분자는 자동 감지합니다.": "Plain delimited text (CSV/TSV). Encoding and delimiter are detected automatically.",
+  "파일을 끌어놓거나 눌러서 선택": "Drop a file here or click to choose",
+  ".csv · .tsv · .txt · 최대 30 MB": ".csv · .tsv · .txt · up to 30 MB",
+  "gaze_x / gaze_y 열이 있으면 어떤 열 이름이든 됩니다": "Any column names work as long as gaze_x / gaze_y exist",
+  "합성 데모 데이터": "Synthetic demo data",
+  "데이터 지우기": "Clear data",
+  "아직 데이터가 없습니다": "No data yet",
+  "데이터 미리보기": "Data preview",
+  "앞 4행": "First 4 rows",
+  "컬럼 매핑": "Column mapping",
+  "자동 감지 결과입니다. 다르면 직접 골라 주세요 — 어떤 이름 구조든 됩니다.": "Auto-detected mapping. Change it if needed — any naming scheme works.",
+  "대기": "Idle",
+  "데이터를 불러오면 매핑 표가 나타납니다.": "The mapping table appears once data is loaded.",
+  "시선 X · Y": "Gaze X · Y",
+  "는 필수입니다. 시각 열이 없으면 60 Hz 가정으로 순번 시간축을 만듭니다. 유효성(Validity)은 0=유효 / 0–4 척도를 자동 판별합니다.": "are required. Without a time column a 60 Hz index timeline is assumed. Validity is detected automatically (0 = valid or 0–4 scale).",
+  "데이터 품질": "Data quality",
+  "분석 전에 반드시 확인해야 하는 값들입니다.": "Values to check before analysis.",
+  "총 행수": "Rows",
+  "유효 시선": "Valid gaze",
+  "추정 샘플링": "Est. sampling",
+  "결측률": "Missing",
+  "분석 설정": "Analysis settings",
+  "I-VT 임계값과 관심영역(AOI)을 조정합니다.": "Adjust the I-VT threshold and areas of interest (AOI).",
+  "속도 임계값": "Velocity threshold",
+  "이보다 느리면 응시, 빠르면 도약. 일반적 권장 범위 20–40 °/s.": "Slower = fixation, faster = saccade. Typical range 20–40 °/s.",
+  "최소 응시시간": "Min fixation duration",
+  "짧은 응시는 주변 구간에 흡수됩니다.": "Short fixations are merged into neighbours.",
+  "AOI 이름": "AOI name",
+  "+ 영역 추가": "+ Add area",
+  "기본 3분할": "Default 3 bands",
+  "정규화 0–1": "Normalised 0–1",
+  "분석 실행 →": "Run analysis →",
+  "자극 · RGB 제외": "Stimulus · RGB exclusion",
+  "검은 배경·흰 여백처럼 분석에서 빼고 싶은 색을 지정하면, 그 색에 머문 시선을 응시·도약·AOI·조건 비교·히트맵에서 제외하고 바로 다시 계산합니다.": "Pick colours to exclude (e.g. black background or white margins) and gaze on those colours is dropped from fixations, saccades, AOI, comparisons and the heatmap, then recalculated immediately.",
+  "정지 이미지와 동영상": "Still images and video",
+  "모두 되고, 파일은 브라우저 밖으로 나가지 않습니다.": "are both supported, and files never leave the browser.",
+  "꺼짐": "Off",
+  "합성 자극 · 도시숲 / 도심 가로": "Synthetic stimulus · urban forest / urban street",
+  "자극 이미지 · 동영상 올리기": "Upload stimulus image · video",
+  "합성 자극으로": "Reset to synthetic",
+  "프레임 추출 0%": "Frame extraction 0%",
+  "동영상은 시선 시각에 맞는 프레임을 골라 읽습니다. 스포이드를 켜고 프레임을 누르면 그 색이 제외 목록에 들어갑니다.": "For video, the frame matching each gaze timestamp is read. Turn on the eyedropper and click a frame to add that colour to the exclusion list.",
+  "RGB 제외 필터": "RGB exclusion filter",
+  "끄면 설정은 그대로 두고 원래 데이터로 계산합니다.": "When off, the settings stay but the original data are used.",
+  "색상 허용 오차": "Colour tolerance",
+  "RGB 유클리드 거리 · 0 = 정확히 일치": "RGB Euclidean distance · 0 = exact match",
+  "자극 오프셋": "Stimulus offset",
+  "프레임 간격": "Frame interval",
+  "제외할 RGB": "RGB to exclude",
+  "스포이드": "Eyedropper",
+  "추가": "Add",
+  "검정": "Black",
+  "흰색": "White",
+  "차콜": "Charcoal",
+  "제외된 시선": "Excluded gaze",
+  "제외 비율": "Excluded ratio",
+  "남은 응시": "Remaining fixations",
+  "합성 데모 데이터를 불러오면 여기에 요약이 나타납니다.": "Load the synthetic demo data to see the summary here.",
+  "응시 횟수": "Fixations",
+  "recording 평균": "per recording",
+  "평균 응시시간": "Mean fixation",
+  "도약 평균 진폭": "Mean saccade amplitude",
+  "총 분석 구간": "Total analysed span",
+  "관심영역(AOI) 지표": "Area-of-interest (AOI) metrics",
+  "조건별 응시시간 비율 · 방문횟수 · 최초 응시시간(TTFF)": "Dwell ratio · visits · time to first fixation (TTFF) by condition",
+  "조건": "Condition",
+  "응시시간": "Dwell",
+  "비율": "Ratio",
+  "방문": "Visits",
+  "분석을 실행하면 표가 채워집니다.": "Run the analysis to fill this table.",
+  "응시 구간의 중심이 영역에 들어간 시간의 합이며, 비율은 recording 전체 응시시간 대비입니다. TTFF는 recording 시작부터 영역 첫 응시까지의 시간입니다.": "Dwell is the summed duration of fixations whose centroid falls in the area; the ratio is against all fixation time in the recording. TTFF is the time from recording start to the first fixation in the area.",
+  "조건 간 비교": "Condition comparison",
+  "기술통계 · 평균차 95% CI · 효과크기와 95% CI · Holm 보정 p": "Descriptive stats · 95% CI of mean difference · effect size with 95% CI · Holm-adjusted p",
+  "Δ는 평균차와 Welch t 95% 신뢰구간, d는 Cohen's d와 Hedges–Olkin 95% 구간, p_adj는 지표 전체에 대한 Holm–Bonferroni 보정값입니다.": "Δ is the mean difference with a Welch t 95% confidence interval, d is Cohen's d with a Hedges–Olkin 95% interval, and p_adj is the Holm–Bonferroni adjusted p across all metrics.",
+  "참가자별 지표 펼치기": "Show per-participant metrics",
+  "참가자": "Participant",
+  "응시": "Fix.",
+  "평균 응시(ms)": "Mean fix. (ms)",
+  "도약": "Sac.",
+  "진폭(°)": "Amplitude (°)",
+  "유효(%)": "Valid (%)",
+  "정지 H": "Stationary H",
+  "전이 H": "Transition H",
+  "AOI 전이 & 시선 엔트로피": "AOI transitions & gaze entropy",
+  "응시가 관심영역 사이를 얼마나 자주, 얼마나 불규칙하게 오가는지 전이행렬과 섀넌 엔트로피로 요약합니다.": "Summarise how often and how irregularly gaze moves between areas of interest using a transition matrix and Shannon entropy.",
+  "AOI 내 응시": "Fixations in AOI",
+  "AOI 전이": "AOI transitions",
+  "정지 엔트로피": "Stationary entropy",
+  "전이 엔트로피": "Transition entropy",
+  "전이확률 행렬": "Transition probability matrix",
+  "행(from) → 열(to)": "row (from) → column (to)",
+  "분석을 실행하면 전이행렬이 나타납니다.": "Run the analysis to see the transition matrix.",
+  "조건별 엔트로피": "Entropy by condition",
+  "bits · log2(AOI 수) 정규화": "bits · normalised by log2(number of AOIs)",
+  "전이": "Transitions",
+  "전이 H 정규화": "Transition H normalised",
+  "전이는 연속한 두 응시가 서로 다른 AOI에 있을 때만 셉니다. 기록 경계는 전이로 세지 않으며, AOI 구성이 다른 분석과 엔트로피를 직접 비교하지 않습니다.": "A transition is counted only when two consecutive fixations fall in different AOIs. Recording boundaries are not transitions, and entropy is not compared directly across different AOI designs.",
+  "시계열 역학 — Ambient vs Focal": "Time-series dynamics — Ambient vs Focal",
+  "응시가 오래 머물고 도약이 짧으면 Focal, 짧게 훑고 크게 뛰면 Ambient입니다. K-계수와 시간창으로 시청 중 주의 모드가 어떻게 바뀌는지 봅니다.": "Long fixations with short saccades read as Focal; quick sweeps with wide jumps as Ambient. Watch with coefficient K and time bins how the attention mode changes while viewing.",
+  "Ambient / Focal 판정": "Ambient / Focal verdict",
+  "Focal 비율": "Focal ratio",
+  "Ambient 비율": "Ambient ratio",
+  "Focal 변화": "Focal change",
+  "분석을 실행하면 시간창 차트가 나타납니다.": "Run the analysis to see the time-bin chart.",
+  "시간창별 지표": "Metrics per time bin",
+  "응시 · 도약 · K · Focal · Δpupil · AOI 체류": "Fixation · saccade · K · Focal · Δpupil · AOI dwell",
+  "구간(s)": "Bin (s)",
+  "응시 수": "Fixations",
+  "응시(ms)": "Fix. (ms)",
+  "도약(°)": "Sacc. (°)",
+  "K 평균": "Mean K",
+  "K = z(응시 지속시간) − z(직후 도약 진폭)이며 recording 안에서 표준화합니다. 한 recording의 평균 K는 구조적으로 0에 가까우므로 Focal 비율과 구간별 추이를 신호로 읽습니다. Δpupil은 기준선(첫 500 ms) 대비 동공 변화이며 조도·거리를 통제하지 않습니다.": "K = z(fixation duration) − z(following saccade amplitude), standardised inside each recording. Since mean K in a recording is structurally close to 0, read the focal ratio and the per-bin trend. Δpupil is pupil change against the baseline (first 500 ms) and is not",
+  "공간 집중도 & 스캔패스": "Spatial dispersion & scanpath",
+  "BCEA · NNI · 문자열 유사도": "BCEA · NNI · string similarity",
+  "시선이 얼마나 넓게 퍼졌는지(BCEA), 점들이 군집했는지(NNI), 피험자들이 같은 순서로 보았는지(스캔패스 유사도)를 요약합니다.": "Summarise how widely gaze spread (BCEA), whether the points cluster (NNI), and whether participants viewed in the same order (scanpath similarity).",
+  "스캔패스 일치도": "Scanpath agreement",
+  "BCEA — 시선 분산 타원 면적": "BCEA — gaze dispersion ellipse area",
+  "NNI — 최근접 이웃 비율": "NNI — nearest-neighbour index",
+  "<1 군집 · ≈1 무작위 · >1 균등": "<1 clustered · ≈1 random · >1 uniform",
+  "보정": "Corrected",
+  "관측(px)": "Observed (px)",
+  "기대(px)": "Expected (px)",
+  "스캔패스 문자열 유사도": "Scanpath string similarity",
+  "조건 내 recording 쌍 평균 · 1에 가까울수록 같은 방문 순서": "Mean over recording pairs within a condition · closer to 1 = same visit order",
+  "쌍": "Pairs",
+  "유사도(축약)": "Similarity (collapsed)",
+  "유사도(비축약)": "Similarity (uncollapsed)",
+  "BCEA는 고정 중심점의 타원 면적(68%·95%, px²·deg²), NNI는 화면을 기준 영역으로 한 Clark–Evans 비율입니다. 스캔패스 유사도는 AOI 방문 문자열의 정규화 편집거리이며 응시가 적으면 우연 일치가 커집니다.": "BCEA is the ellipse area of fixation centroids (68% · 95%, px² · deg²); NNI is the Clark–Evans ratio with the screen as reference area. Scanpath similarity is the normalised edit distance of AOI visit strings, and coincidental matches rise when fixations are few.",
+  "장면 요소 & 시선 매칭": "Scene elements & gaze matching",
+  "Rule-based · ExG 휴리스틱": "Rule-based · ExG heuristic",
+  "자극 장면의 픽셀을 색채·위치 규칙으로 6개 요소(식생·하늘·수면·인공 구조·토양·미분류)로 나누고, 응시가 어느 요소에 얼마나 머물렀는지 면적 대비 체류 비율(attention_index)로 요약합니다.": "Split the stimulus into six elements by colour/position rules (vegetation · sky · water · built · earth · unclassified) and summarise how much gaze fell on each as its dwell share over area share (attention_index).",
+  "도시숲": "Urban forest",
+  "도심 가로": "Urban street",
+  "원본": "Original",
+  "마스크": "Mask",
+  "시선 겹쳐 보기": "Gaze overlay",
+  "장면 이미지 올리기": "Upload a scene image",
+  "PNG · JPG — 같은 규칙으로 즉시 분할": "PNG · JPG — segmented immediately with the same rule",
+  "외부 마스크 올리기": "Upload external mask",
+  "PNG(회색조·팔레트) · JSON (선택)": "PNG (greyscale · palette) · JSON (optional)",
+  "규칙 기반 색채·위치 휴리스틱(ExG 등)이며 딥러닝 시맨틱 분할이 아닙니다. 외부 마스크(SAM·SegFormer 등)를 올리면 같은 파이프라인이 그 마스크로 매칭합니다.": "A rule-based colour/position heuristic (ExG etc.), not deep-learning semantic segmentation. Upload an external mask (SAM · SegFormer, etc.) and the same pipeline matches gaze to that mask instead.",
+  "최고 집중 요소": "Top attended element",
+  "집중 지수": "Attention index",
+  "분할 방법": "Segmentation",
+  "요소별 면적 대비 체류": "Area vs dwell by element",
+  "장면 요소별 시선 매칭": "Gaze matching by scene element",
+  "요소": "Element",
+  "면적(%)": "Area (%)",
+  "체류(ms)": "Dwell (ms)",
+  "체류(%)": "Dwell (%)",
+  "동공(mm)": "Pupil (mm)",
+  "평균 K": "Mean K",
+  "샘플(%)": "Samples (%)",
+  "응시 중심점(고정 구간)을 마스크 클래스에 매핑한 값입니다. attention_index가 1보다 크면 면적보다 시선이 더 몰렸고, 1보다 작으면 덜 머물렀다는 뜻입니다. 마스크 품질에 의존하는 탐색 지표입니다.": "Fixation centroids (I-VT fixations) mapped to mask classes. attention_index above 1 means more gaze than the area suggests, below 1 means less. These are exploratory values that depend on mask quality.",
+  "GAZERA Visual 미리보기": "GAZERA Visual preview",
+  "Canvas로 그린 응시 밀도와 시선 이동 순서를 그대로 출판용 그림으로 내려받습니다. PNG는 2배 해상도로 다시 그립니다.": "Download the canvas heatmap and scanpath as they are into a publication figure. PNG is redrawn at 2× resolution.",
+  "겹쳐 보기": "Overlay",
+  "응시 밀도": "Gaze density",
+  "도약 경로": "Saccade path",
+  "AOI 영역": "AOI area",
+  "합성 좌표 · 1920×1080 기준": "Synthetic coordinates · 1920×1080 base",
+  "지표 정의 · 근거 · 경계": "Metric definitions · basis · boundaries",
+  "모든 숫자가 무엇인지, 어떤 수식으로 계산했는지, 어디까지만 읽어야 하는지 함께 적습니다.": "Every number comes with what it is, its formula and how far it can be read.",
+  "장비가 기록한 값": "value recorded by the device",
+  "실측값의 결정론적 계산": "deterministic calculation from measured values",
+  "분포·표본 가정에 의존하는 해석": "interpretation that depends on distribution/sample assumptions",
+  "구분": "Kind",
+  "단위": "Unit",
+  "수식": "Formula",
+  "경계": "Boundary",
+  "지표 정의를 불러오는 중입니다.": "Loading metric definitions.",
+  "참고문헌 · DOI": "References · DOI",
+  "웹 워크벤치는 파생 지표·Cohen's d·Welch t·95% 신뢰구간·Holm 보정 p를 브라우저에서 계산하고, 그 화면을 SVG·PNG 그림으로 내려받습니다. 정규성 판정(Shapiro–Wilk)과 순위 검정 전환, Excel·Markdown 보고서는 Python 엔진(": "The web workbench computes derived metrics, Cohen's d, Welch t, 95% confidence intervals and Holm-adjusted p in the browser, and downloads the screen as SVG/PNG figures. Normality testing (Shapiro–Wilk), switching to rank tests and Excel/Markdown reports are produced by the Python",
+  ")이 같은 정의로 산출합니다.": ") with the same definitions.",
+  "결과 내보내기": "Export results",
+  "모든 계산은 이 브라우저에서 끝났습니다. 아래 파일만 내려받으면 됩니다.": "All computation finished in this browser. Just download the files below.",
+  "참가자별 지표 · CSV": "Per-participant metrics · CSV",
+  "Excel에서 바로 열리는 UTF-8(BOM) CSV. 응시·도약·AOI 지표 포함.": "UTF-8 (BOM) CSV that opens directly in Excel. Includes fixation, saccade and AOI metrics.",
+  "CSV 다운로드": "Download CSV",
+  "전체 보고서 · JSON": "Full report · JSON",
+  "품질·설정·조건통계(p_adj·95% CI)·전이·엔트로피·시계열(K·시간창)·공간(BCEA·NNI·유사도)·장면 요소 매칭·지표 정의를 담은": "Full report with quality, settings, condition statistics (p_adj · 95% CI), transitions, entropy, time series (K · time bins), spatial (BCEA · NNI · similarity), scene-element matching and metric definitions —",
+  "보고서.": "JSON report.",
+  "JSON 다운로드": "Download JSON",
+  "분석 보고서 · Markdown": "Analysis report · Markdown",
+  "데이터·품질·AOI·전이·엔트로피·시계열·공간·장면 요소·조건 비교(CI·p_adj)·그림 목록·지표 정의를 담은 리포트(.md).": "Report (.md) covering data, quality, AOI, transitions, entropy, time series, spatial, scene elements, condition comparison (CI · p_adj), figure list and metric definitions.",
+  "Markdown 다운로드": "Download Markdown",
+  "Python 엔진 연계": "Continue with the Python engine",
+  "같은 정의를 Python으로 재현합니다. 대용량·배치 분석은 엔진으로.": "Reproduce the same definitions in Python. Use the engine for large or batch analyses.",
+  "엔진 보기": "View engine",
+  "Python 엔진으로 이어서": "Continue with the Python engine",
+  "웹은 미리보기, 최종 보고서는 엔진으로. 정의는 동일합니다.": "Web for preview, engine for the final report. The definitions are the same.",
+  "저장소 구조:": "Repository layout:",
+  "인코딩·구분자·머리말 자동 감지, 컬럼 자동/수동 매핑": "Automatic encoding, delimiter and preamble detection; automatic/manual column mapping",
+  "(CSV/TSV만)": "(CSV/TSV only)",
+  "유효 시선 비율 · 추정 Hz · 결측률 · 시간 단조성 · 화면 밖 좌표 검사": "Valid gaze ratio · estimated Hz · missing ratio · timestamp monotonicity · off-screen coordinates",
+  "공개 문헌 기반 I-VT. 화면 기하로 px→deg 환산 후 응시/도약 분류": "Published I-VT classification; px→deg from screen geometry, then fixation/saccade labelling",
+  "응시 횟수·시간, 도약 빈도·진폭·속도, AOI 체류·방문·TTFF, AOI 전이행렬·시선 엔트로피": "Fixation count and duration, saccade frequency, amplitude and velocity, AOI dwell, visits and TTFF, AOI transition matrix and gaze entropy",
+  "K-계수(Ambient/Focal), 시간창별 응시·도약·K·Δpupil·AOI 체류 추이": "Coefficient K (Ambient/Focal), per-bin fixation, saccade, K, Δpupil and AOI dwell trends",
+  "BCEA(68%·95%, px²·deg²), NNI(Clark–Evans), 스캔패스 문자열 유사도·피험자 간 일치도": "BCEA (68% · 95%, px² · deg²), NNI (Clark–Evans), scanpath string similarity and inter-subject agreement",
+  "정규성 검정 후 t-test / Mann-Whitney / Wilcoxon, 효과크기, 평균차·효과크기 95% CI(해석적·부트스트랩), Holm 보정(p_adj)": "Normality test then t-test / Mann–Whitney / Wilcoxon, effect size, 95% CI of mean difference and effect size (analytic · bootstrap), Holm correction (p_adj)",
+  "히트맵+BCEA, 스캔패스, 시간창 추이, 장면–시선 매칭을 SVG·600 dpi PNG·PDF로 출력, ko/en 캡션 (matplotlib 선택 의존성)": "Heatmap+BCEA, scanpath, time-bin trends and scene–gaze matching as SVG · 600 dpi PNG · PDF, with ko/en captions (matplotlib optional dependency)",
+  "지표·통계의 수식·단위·DOI·경계(measured/derived/exploratory)": "Formula, unit, DOI and boundary of every metric and statistic (measured/derived/exploratory)",
+  "Excel 다중 시트(+Methodology, SceneElements·SceneByRecording) · CSV · JSON(0.5.0) · Markdown 보고서(그림 목록 포함)": "Multi-sheet Excel (+Methodology, SceneElements · SceneByRecording) · CSV · JSON (0.5.0) · Markdown report (with figure list)",
+  "클린룸 · 라이선스": "Clean-room · license",
+  "저작권·상표권·특허 침해 우려 없이 독립 구현했습니다.": "Independently implemented without copyright, trademark or patent infringement.",
+  "무엇을 하지 않았나": "What we did not do",
+  "벤더 SDK · DLL · 설치 파일 · 전용 바이너리 포맷 사용 없음": "No vendor SDK, DLL, installer or proprietary binary format",
+  "벤더 공식 샘플 파일 재배포 없음": "No redistribution of vendor sample files",
+  "로고 · 스크린샷 · 고유 UI 카피 없음": "No logos, screenshots or original UI copy",
+  "비공개 포맷 역공학 코드 없음": "No reverse-engineering of private formats",
+  "어떻게 독립 구현했나": "How it was implemented independently",
+  "표준 구분자 텍스트(CSV/TSV)만 읽는 벤더 중립 어댑터를 두고, I-VT 분류는 공개 논문(Salvucci & Goldberg, 2000)을 근거로 자체 작성했습니다. 데모·테스트 데이터는 100% 자체 생성한 합성 자료이며 실제 피험자 정보가 없습니다. 컬럼명은 자동 매핑을 위한 패턴으로만 쓰이고, 어떤 이름이든 수동 매핑할 수 있습니다.": "A vendor-neutral adapter reads only plain delimited text (CSV/TSV), and I-VT classification was written from the published paper (Salvucci & Goldberg, 2000). Demo and test data are 100% self-generated synthetic material with no participant information. Column names are",
+  "GAZERA는 경상국립대학교 FEI · HEL 연구실이 MIT 라이선스로 개발한 독립 오픈소스 프로젝트이며, Tobii AB와 제휴·후원·보증 관계가 없습니다. 모든 제품명과 상표는 각 소유자에게 있습니다.": "GAZERA is an independent open-source project developed by FEI · HEL Lab (Gyeongsang National University) under the MIT License. It is not affiliated with, endorsed by, or sponsored by Tobii AB. All product names and trademarks belong to their respective owners."
+};
+  const I18N_ATTR_EN = {
+  "GAZERA 홈": "GAZERA home",
+  "주요 섹션": "Main sections",
+  "언어 선택": "Language",
+  "CSV 또는 TSV 파일 선택 또는 끌어놓기": "Select or drop a CSV or TSV file",
+  "자극 미리보기 — 스포이드를 켜고 누르면 그 픽셀의 색을 뽑습니다": "Stimulus preview — turn on the eyedropper and click to pick that pixel's colour",
+  "동영상 재생": "Play video",
+  "동영상 재생 위치": "Video position",
+  "자극 이미지 또는 동영상 파일 선택": "Select a stimulus image or video file",
+  "제외할 RGB 값": "RGB value to exclude",
+  "#000000 또는 0,0,0": "#000000 or 0,0,0",
+  "데모 장면 선택": "Demo scene",
+  "장면 보기 전환": "Scene view",
+  "장면·마스크·시선을 SVG로 저장": "Save scene, mask and gaze as SVG",
+  "2배 해상도 PNG로 저장": "Save as 2× PNG",
+  "장면 요소 분할과 시선 오버레이 미리보기": "Scene element segmentation and gaze overlay preview",
+  "장면 이미지 파일 선택": "Select a scene image file",
+  "외부 분할 마스크 선택": "Select an external segmentation mask",
+  "시각화 종류": "Visualisation type",
+  "AOI·스캔패스는 벡터, 히트는 이미지로 저장": "AOI and scanpath as vectors, heat layer as image",
+  "2배 해상도 PNG(2400×1350)로 저장": "Save as 2× PNG (2400×1350)",
+  "시선 히트맵과 스캔패스 미리보기": "Gaze heatmap and scanpath preview",
+  "Python 설치 및 실행 예시": "Python install and run example",
+  "FEI · HEL Lab 4대 플랫폼": "FEI · HEL Lab platforms",
+  "숲결 — 산림치유 프로토타입": "숲결 — forest healing prototype",
+  "GAZERA — 현재 페이지": "GAZERA — current page"
+};
+  /* ==== i18n dictionary end ====== */
+  function isEn() { return state.lang === 'en'; }
+  function T(ko, en) { return isEn() ? en : ko; }
+  function sceneLabel(name) {
+    const l = V5_CLASS_LABELS[name] || [name, name];
+    return isEn() ? l[1] : l[0];
+  }
+
+  function applyStaticLanguage() {
+    document.documentElement.lang = state.lang;
+    if (!document.body) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const p = node.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        if (p.closest('script,style,code,pre,[data-no-i18n]')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.__koOriginal === undefined) node.__koOriginal = node.nodeValue;
+      const raw = node.__koOriginal;
+      const m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      const core = (m ? m[2] : raw).replace(/\s+/g, ' ').trim();
+      if (!core) continue;
+      const en = I18N_EN[core];
+      if (isEn() && en !== undefined) node.nodeValue = (m ? m[1] : '') + en + (m ? m[3] : '');
+      else node.nodeValue = raw;
+    }
+    document.querySelectorAll('[aria-label],[title],[placeholder],[alt]').forEach((el) => {
+      ['aria-label', 'title', 'placeholder', 'alt'].forEach((attr) => {
+        if (!el.hasAttribute(attr)) return;
+        const key = `__ko_${attr.replace('-', '_')}`;
+        if (el[key] === undefined) el[key] = el.getAttribute(attr);
+        const ko = el[key];
+        const en = I18N_ATTR_EN[ko];
+        el.setAttribute(attr, isEn() && en !== undefined ? en : ko);
+      });
+    });
+    document.querySelectorAll('.lang-opt').forEach((b) => {
+      const on = b.getAttribute('data-lang') === state.lang;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function setLang(lang, opts) {
+    state.lang = lang === 'en' ? 'en' : 'ko';
+    try { localStorage.setItem(LANG_KEY, state.lang); } catch (e) { /* private mode */ }
+    applyStaticLanguage();
+    if (!(opts && opts.initial)) {
+      renderMethodology();
+      renderScenePanel();
+    }
+  }
 
   /* ------------------------------------------------------ synthetic data */
   const BANDS = [
@@ -112,8 +450,8 @@
   };
 
   /* ------------------------------------------------------- version · method */
-  const VERSION = '0.4.0';
-  const SCHEMA_VERSION = '0.4.0';
+  const VERSION = '0.5.0';
+  const SCHEMA_VERSION = '0.5.0';
 
   const BOUNDARIES = {
     measured: { label: '실측 (measured)', text: '장비가 기록해 내보낸 값 그대로입니다. 워크벤치는 값을 만들지 않습니다.' },
@@ -138,6 +476,11 @@
     cumming2001: 'Cumming, G., & Finch, S. (2001). A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. Educational and Psychological Measurement, 61(4), 532–574. doi:10.1177/0013164401614002',
     hedges1985: 'Hedges, L. V., & Olkin, I. (1985). Statistical Methods for Meta-Analysis. Academic Press.',
     efron1979: 'Efron, B. (1979). Bootstrap methods: Another look at the jackknife. Annals of Statistics, 7(1), 1–26. doi:10.1214/aos/1176344552',
+    woebbecke1995: 'Woebbecke, D. M., Meyer, G. E., Von Bargen, K., & Mortensen, D. A. (1995). Color indices for weed identification under various soil, residue, and lighting conditions. Transactions of the ASAE, 38(1), 259–269. doi:10.13031/2013.27838',
+    meyer2008: 'Meyer, G. E., & Neto, J. C. (2008). Verification of color vegetation indices for automated crop imaging applications. Computers and Electronics in Agriculture, 63(2), 282–293. doi:10.1016/j.compag.2008.03.009',
+    kirillov2023: 'Kirillov, A., Mintun, E., Ravi, N., Mao, H., Rolland, C., Gustafson, L., Xiao, T., Whitehead, S., Berg, A. C., Lo, W.-Y., Dollár, P., & Girshick, R. (2023). Segment Anything. arXiv:2304.02643. doi:10.48550/arXiv.2304.02643',
+    xie2021: 'Xie, E., Wang, W., Yu, Z., Anandkumar, A., Alvarez, J. M., & Luo, P. (2021). SegFormer: Simple and efficient design for semantic segmentation with transformers. NeurIPS 34. arXiv:2105.15203. doi:10.48550/arXiv.2105.15203',
+    reinecke2008: "Reinecke, K., Yeh, T., Miratrix, L., Mardiko, R., Zhao, Y., Liu, J., & Gajos, K. Z. (2013). Predicting users' first impressions of website aesthetics with a quantification of perceived visual complexity and colorfulness. CHI '13, 2049–2058. doi:10.1145/2470654.2481281",
   };
 
   const METHODOLOGY = [
@@ -167,6 +510,12 @@
     { key: 'nni', label: '최근접 이웃 비율 (NNI)', group: '공간', unit: 'ratio', kind: 'derived', formula: 'R = d̄_obs / d̄_exp, d̄_exp = 0.5√(A/n)', boundary: '화면 전체를 기준 영역으로 계산하므로 기준 영역이 다르면 비교하지 않습니다. 테두리 근처 응시가 많으면 군집 쪽으로 치우치므로 보정값을 함께 봅니다.', ref: 'clark1954' },
     { key: 'scanpath_similarity', label: '스캔패스 문자열 유사도', group: '공간', unit: '0–1', kind: 'exploratory', formula: '1 − Levenshtein(a, b) / max(|a|, |b|)', boundary: '응시가 적으면 짧은 문자열이 우연히 일치해 값이 높아집니다. 축약은 방문 순서, 비축약은 체류 비중까지 반영합니다.', ref: 'cristino2010' },
     { key: 'inter_subject_consistency', label: '피험자 간 스캔패스 일치도', group: '공간', unit: '0–1', kind: 'exploratory', formula: '조건 내 모든 recording 쌍 유사도의 평균', boundary: '쌍 수가 적으면 평균 하나가 전체를 대표하므로 값보다 쌍 수와 함께 읽습니다.', ref: 'cristino2010' },
+    { key: 'scene_segmentation_rule', label: '장면 요소 분할 (규칙 기반)', group: '장면', unit: 'class map', kind: 'exploratory', formula: 'ExG = 2G − R − B ≥ 20 & G ≥ 45 & G ≥ B → vegetation · 상단 45% & B−R ≥ 10 & B ≥ G & R+G+B ≥ 330 → sky · 하단 & B−R ≥ 12 & B ≥ G−5 → water · max−min ≤ 30 & 165 ≤ R+G+B ≤ 720 → built · R−B ≥ 20 & R ≥ G−5 → earth · 그 외 unclassified', boundary: '딥러닝 시맨틱 분할이 아니라 색채·위치 규칙(ExG 등)으로 픽셀을 6개 클래스에 배정하는 휴리스틱입니다. 색조명·필터·특이 팔레트에서 오분류되고 나무와 관목, 창문과 벽을 구별하지 못합니다. 외부 마스크로 대체할 수 있습니다.', ref: 'woebbecke1995' },
+    { key: 'external_scene_mask', label: '외부 장면 마스크', group: '장면', unit: 'class map', kind: 'derived', formula: 'PNG(회색조 = 클래스 인덱스 또는 클래스 색상 최근접) · JSON {classes, mask}', boundary: '연구자가 만든(SAM·SegFormer·수작업 등) 마스크를 그대로 받으며 GAZERA는 품질을 검증하지 않습니다. 다른 해상도의 마스크는 최근접 이웃으로 맞춥니다.', ref: 'kirillov2023' },
+    { key: 'gaze_scene_match', label: '시선–장면 요소 매칭', group: '장면', unit: 'ms · % · count', kind: 'derived', formula: 'ix = floor(x / screen_w · mask_w) → class · dwell_pct = 100 · dwell_ms / Σ fixation.duration_ms', boundary: '응시 중심점과 유효 원시 샘플을 마스크 클래스에 매핑하며 마스크 품질을 그대로 물려받습니다. 화면 밖 좌표와 unclassified도 체류 비율의 분모에 포함됩니다. K-계수는 짝이 3개 미만이면 NaN입니다.', ref: 'holmqvist2011' },
+    { key: 'attention_index', label: '주의 집중 지수 (attention_index)', group: '장면', unit: 'ratio', kind: 'exploratory', formula: 'attention_index = dwell_pct / area_pct (>1 집중 · <1 비집중)', boundary: '면적 비율 대비 체류 비율입니다. 마스크 경계와 크기에 의존하므로 작은 클래스는 크게 튀고 큰 클래스는 희석됩니다. 선호·주의의 확정적 증거가 아니라 탐색 지표이며 항상 dwell_pct·면적과 함께 읽습니다.', ref: 'reinecke2008' },
+    { key: 'figure_pdf_export', label: 'PDF 벡터 그림 내보내기', group: '그림', unit: 'file', kind: 'derived', formula: "fig.savefig(pdf, metadata={'CreationDate': None, 'Creator': None})", boundary: '글자·축·타원·AOI 상자는 벡터로 남고, 히트맵·장면 레이어처럼 픽셀 데이터인 층은 래스터 이미지로 PDF 안에 들어갑니다.', ref: 'steinman1965' },
+    { key: 'scene_gaze_figure', label: '장면–시선 매칭 그림', group: '그림', unit: 'SVG · PNG · PDF', kind: 'exploratory', formula: 'mask overlay + fixation markers(size ∝ duration) + bars(area_pct vs dwell_pct)', boundary: '규칙 기반 마스크(또는 외부 마스크)의 오류와 장면–시선 매칭의 경계를 그대로 물려받습니다. --plot-lang ko|en으로 캡션·축을 전환합니다.', ref: 'woebbecke1995' },
     { key: 'cohens_d', label: "효과크기 (Cohen's d)", group: '통계', unit: 'SD units', kind: 'derived', formula: '(x̄a − x̄b) / s_pooled', boundary: '0.2/0.5/0.8은 관례일 뿐입니다. 작은 표본에서는 d 자체가 크게 흔들립니다.', ref: 'cohen1988' },
     { key: 'welch_t', label: 'Welch t-test', group: '통계', unit: 't · df · p', kind: 'derived', formula: 't = (x̄a − x̄b) / √(s²a/na + s²b/nb), df = Welch–Satterthwaite', boundary: '서로 다른 참가자의 두 조건에 씁니다. 같은 참가자의 반복 측정이면 엔진의 대응표본(Wilcoxon·paired t) 결과를 보세요. 등분산을 가정하지 않습니다.', ref: 'cohen1988' },
     { key: 'mean_diff_ci', label: '평균차 95% 신뢰구간', group: '통계', unit: '지표 단위', kind: 'exploratory', formula: 'Δ ± t(0.975, df)·SE', boundary: '구간이 0을 포함하면 "차이가 없다"가 아니라 "이 표본으로는 방향을 정할 수 없다"입니다. 작은 표본에서는 구간이 넓어집니다.', ref: 'cumming2001' },
@@ -1833,6 +2182,292 @@
   }
   /* ==== v0.4 math end ================================================== */
 
+  /* ==== v0.5 scene math begin ===========================================
+     Scene-element segmentation (rule_color_v1) and gaze–element matching.
+     Pure functions, no DOM/state — mirrored in gazera_core/scene.py and
+     compared in tests/web_smoke.py. Rule-based colour/position heuristic,
+     NOT deep-learning semantic segmentation.
+  ====================================================================== */
+  function v5Clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function v5Mean(values) {
+    let sum = 0, n = 0;
+    for (const v of values) { if (Number.isFinite(v)) { sum += v; n += 1; } }
+    return n ? sum / n : NaN;
+  }
+  const V5_CLASSES = ['vegetation', 'sky', 'water', 'built', 'earth', 'unclassified'];
+  const V5_CLASS_INDEX = { vegetation: 0, sky: 1, water: 2, built: 3, earth: 4, unclassified: 5 };
+  const V5_CLASS_LABELS = {
+    vegetation: ['식생', 'Vegetation'],
+    sky: ['하늘', 'Sky'],
+    water: ['수면', 'Water'],
+    built: ['인공 구조', 'Built'],
+    earth: ['토양·목재', 'Earth / wood'],
+    unclassified: ['미분류', 'Unclassified'],
+  };
+  const V5_CLASS_COLORS = {
+    vegetation: '#5C8A4A', sky: '#8ECAE6', water: '#3E7CB1',
+    built: '#9A958C', earth: '#B07A4F', unclassified: '#D9D5CA',
+  };
+  const V5_CLASS_RGB = {
+    vegetation: [92, 138, 74], sky: [142, 202, 230], water: [62, 124, 177],
+    built: [154, 149, 140], earth: [176, 122, 79], unclassified: [217, 213, 202],
+  };
+  const V5_RULE = {
+    vegetation_exg_min: 20, vegetation_g_min: 45,
+    sky_top_frac: 0.45, sky_b_minus_r: 10, sky_bright_min: 330,
+    water_b_minus_r: 12, water_g_tolerance: 5, water_bright_min: 150, water_bright_max: 690,
+    built_sat_max: 30, built_bright_min: 165, built_bright_max: 720,
+    earth_r_minus_b: 20, earth_bright_min: 150,
+  };
+  const V5_DEMO_SCENES = {
+    urban_forest: { ko: '도시숲', en: 'Urban forest' },
+    urban_street: { ko: '도심 가로', en: 'Urban street' },
+  };
+  const V5_BOUNDARY_KO =
+    '장면 요소 분할은 딥러닝 시맨틱 분할이 아니라 색채·위치 규칙(ExG 등)에 기반한 휴리스틱입니다. ' +
+    '경계는 마스크 품질에 그대로 의존하며, 외부 마스크(SAM·SegFormer 등)를 넣어 대체할 수 있습니다. ' +
+    'attention_index는 면적 대비 체류 비율(>1 집중, <1 비집중)로 탐색적으로만 읽습니다.';
+  const V5_BOUNDARY_EN =
+    'Scene elements are assigned by a colour/position rule heuristic (e.g. ExG), not by deep-learning ' +
+    'semantic segmentation. Every number inherits the mask quality; supply an external mask (SAM, SegFormer, …) ' +
+    'to replace it. attention_index is the dwell share divided by the area share (>1 over-attended, <1 under-attended) ' +
+    'and is exploratory.';
+
+  // Rule-based pixel classification (identical thresholds/order to gazera_core.scene.classify_scene)
+  function v5ClassifyScene(pixels, W, H) {
+    const total = W * H;
+    const stride = pixels.length >= total * 4 ? 4 : 3;
+    const mask = new Uint8Array(total);
+    const t = V5_RULE;
+    for (let y = 0; y < H; y += 1) {
+      const top = y * 100 < t.sky_top_frac * 100 * H;
+      for (let x = 0; x < W; x += 1) {
+        const i = (y * W + x) * stride;
+        const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+        const sum = r + g + b;
+        const exg = 2 * g - r - b;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const sat = mx - mn;
+        let cls = 5;
+        if (r - b >= t.earth_r_minus_b && r >= g - 5 && sum >= t.earth_bright_min) cls = 4;
+        if (sat <= t.built_sat_max && sum >= t.built_bright_min && sum <= t.built_bright_max) cls = 3;
+        if (!top && b - r >= t.water_b_minus_r && b >= g - t.water_g_tolerance && sum >= t.water_bright_min && sum <= t.water_bright_max) cls = 2;
+        if (top && b - r >= t.sky_b_minus_r && b >= g && sum >= t.sky_bright_min) cls = 1;
+        if (exg >= t.vegetation_exg_min && g >= t.vegetation_g_min && g >= b) cls = 0;
+        mask[y * W + x] = cls;
+      }
+    }
+    return mask;
+  }
+
+  function v5AreaPct(mask, W, H) {
+    const counts = new Array(V5_CLASSES.length).fill(0);
+    const total = W * H || 1;
+    for (let i = 0; i < W * H; i += 1) counts[mask[i] || 0] += 1;
+    return { counts, total, pct: counts.map((c) => (100 * c) / total) };
+  }
+
+  function v5ClassAt(mask, mw, mh, x, y, sw, sh) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !(sw > 0) || !(sh > 0)) return 5;
+    const fx = (x / sw) * mw;
+    const fy = (y / sh) * mh;
+    if (fx < 0 || fy < 0 || fx >= mw || fy >= mh) return 5;
+    return mask[Math.floor(fy) * mw + Math.floor(fx)];
+  }
+
+  function v5FixField(seg, a, b) {
+    if (seg[a] !== undefined && seg[a] !== null) return Number(seg[a]);
+    if (seg[b] !== undefined && seg[b] !== null) return Number(seg[b]);
+    return NaN;
+  }
+
+  // Match fixations and valid raw samples to a class mask and summarise per element.
+  // segments: I-VT segments ({type, start|start_ms, duration|duration_ms, cx|center_x, cy|center_y, amplitude, group, subject, trial, condition})
+  // samples:  raw samples ({x, y, valid, pupil})
+  function v5MatchGaze(mask, mw, mh, segments, samples, sw, sh) {
+    const area = v5AreaPct(mask, mw, mh);
+    const segs = segments || [];
+    const fix = segs.filter((s) => s.type === 'fixation');
+    const kRows = typeof v3KTable === 'function' ? v3KTable(segs) : [];
+    const kMap = new Map();
+    for (const row of kRows) {
+      const key = `${row.group}|${Number(row.fixation_start_ms).toFixed(6)}`;
+      kMap.set(key, row.k);
+    }
+    const perClass = V5_CLASSES.map(() => ({ dwell: 0, count: 0, kSum: 0, kN: 0 }));
+    const fixInfo = [];
+    let totalDwell = 0;
+    for (const seg of fix) {
+      const x = v5FixField(seg, 'cx', 'center_x');
+      const y = v5FixField(seg, 'cy', 'center_y');
+      const durRaw = v5FixField(seg, 'duration', 'duration_ms');
+      const dur = Number.isFinite(durRaw) ? durRaw : 0;
+      const startRaw = v5FixField(seg, 'start', 'start_ms');
+      const start = Number.isFinite(startRaw) ? startRaw : NaN;
+      const cls = v5ClassAt(mask, mw, mh, x, y, sw, sh);
+      const group = typeof v3GroupOf === 'function' ? v3GroupOf(seg) : (seg.group || '');
+      const key = `${group}|${start.toFixed(6)}`;
+      const k = kMap.has(key) ? kMap.get(key) : NaN;
+      totalDwell += dur;
+      const bkt = perClass[cls];
+      bkt.dwell += dur;
+      bkt.count += 1;
+      if (Number.isFinite(k)) { bkt.kSum += k; bkt.kN += 1; }
+      fixInfo.push({ seg, cls, dur, k, group });
+    }
+    // raw valid samples (pupil + sample share)
+    const sCnt = new Array(V5_CLASSES.length).fill(0);
+    const pSum = new Array(V5_CLASSES.length).fill(0);
+    const pN = new Array(V5_CLASSES.length).fill(0);
+    let validSamples = 0;
+    for (const s of samples || []) {
+      if (!s || !s.valid || !Number.isFinite(s.x) || !Number.isFinite(s.y)) continue;
+      validSamples += 1;
+      const cls = v5ClassAt(mask, mw, mh, s.x, s.y, sw, sh);
+      sCnt[cls] += 1;
+      if (Number.isFinite(s.pupil)) { pSum[cls] += s.pupil; pN[cls] += 1; }
+    }
+    const elements = V5_CLASSES.map((name, idx) => {
+      const dwell = perClass[idx].dwell;
+      const count = perClass[idx].count;
+      const dwellPct = totalDwell > 0 ? (100 * dwell) / totalDwell : 0;
+      const areaPct = area.pct[idx];
+      return {
+        class: name,
+        label_ko: V5_CLASS_LABELS[name][0],
+        label_en: V5_CLASS_LABELS[name][1],
+        area_px: area.counts[idx],
+        area_pct: areaPct,
+        fixation_count: count,
+        dwell_ms: dwell,
+        dwell_pct: dwellPct,
+        mean_fixation_ms: count ? dwell / count : NaN,
+        pupil_mm: pN[idx] ? pSum[idx] / pN[idx] : NaN,
+        mean_k: perClass[idx].kN ? perClass[idx].kSum / perClass[idx].kN : NaN,
+        attention_index: areaPct > 0 ? dwellPct / areaPct : NaN,
+        samples: sCnt[idx],
+        sample_pct: validSamples ? (100 * sCnt[idx]) / validSamples : 0,
+      };
+    });
+    // by recording (order of first fixation appearance)
+    const recOrder = [];
+    const recMap = new Map();
+    for (const f of fixInfo) {
+      if (!recMap.has(f.group)) { recMap.set(f.group, []); recOrder.push(f.group); }
+      recMap.get(f.group).push(f);
+    }
+    const byRecording = [];
+    for (const g of recOrder) {
+      const rows = recMap.get(g);
+      const first = rows[0].seg;
+      const recTotal = rows.reduce((s, r) => s + r.dur, 0);
+      for (let idx = 0; idx < V5_CLASSES.length; idx += 1) {
+        const inCls = rows.filter((r) => r.cls === idx);
+        const dwell = inCls.reduce((s, r) => s + r.dur, 0);
+        const count = inCls.length;
+        const kv = inCls.map((r) => r.k).filter((v) => Number.isFinite(v));
+        const dwellPct = recTotal > 0 ? (100 * dwell) / recTotal : 0;
+        const areaPct = area.pct[idx];
+        byRecording.push({
+          subject: first.subject !== undefined ? first.subject : null,
+          trial: first.trial !== undefined ? first.trial : null,
+          condition: first.condition !== undefined ? first.condition : null,
+          group: g,
+          class: V5_CLASSES[idx],
+          area_pct: areaPct,
+          fixation_count: count,
+          dwell_ms: dwell,
+          dwell_pct: dwellPct,
+          mean_fixation_ms: count ? dwell / count : NaN,
+          mean_k: kv.length ? v5Mean(kv) : NaN,
+          attention_index: areaPct > 0 ? dwellPct / areaPct : NaN,
+        });
+      }
+    }
+    return { elements, byRecording, area };
+  }
+
+  // Deterministic synthetic demo scene → RGBA pixels (100% generated, no photo).
+  function v5DemoScene(name, W, H) {
+    const data = new Uint8ClampedArray(W * H * 4);
+    const forest = name !== 'urban_street';
+    for (let y = 0; y < H; y += 1) {
+      const v = y / H;
+      for (let x = 0; x < W; x += 1) {
+        const u = x / W;
+        let r, g, b;
+        if (forest) {
+          if (v < 0.5) { r = 150 + 45 * v; g = 195 + 25 * v; b = 230 + 10 * v; }
+          else { r = 72; g = 112; b = 58; }
+          if (v >= 0.36 && v < 0.52 && Math.abs(u - 0.5) < 0.62) { r = 58; g = 100; b = 52; }
+          const canopies = [
+            [0.12, 0.5, 0.13, 0.22, 52, 118, 46], [0.3, 0.46, 0.15, 0.24, 65, 130, 55],
+            [0.5, 0.5, 0.16, 0.25, 48, 112, 44], [0.7, 0.46, 0.14, 0.23, 62, 126, 50],
+            [0.87, 0.52, 0.12, 0.2, 55, 120, 48],
+          ];
+          for (const c of canopies) {
+            const dx = (u - c[0]) / c[2], dy = (v - c[1]) / c[3];
+            if (dx * dx + dy * dy <= 1) { r = c[4]; g = c[5]; b = c[6]; }
+          }
+          for (const cx of [0.12, 0.3, 0.5, 0.7, 0.87]) {
+            if (Math.abs(u - cx) <= 0.012 && v >= 0.56 && v <= 0.86) { r = 108; g = 76; b = 50; }
+          }
+          if (v >= 0.84 && v <= 0.92 && Math.abs(u - 0.5) < 0.46) { r = 176; g = 146; b = 112; }
+          if (u >= 0.14 && u <= 0.26 && v >= 0.775 && v <= 0.8) { r = 152; g = 118; b = 82; }
+          if (u >= 0.15 && u <= 0.252 && v >= 0.8 && v <= 0.84 && (Math.abs(u - 0.16) < 0.006 || Math.abs(u - 0.24) < 0.006)) { r = 120; g = 92; b = 66; }
+          { const dx = (u - 0.74) / 0.16, dy = (v - 0.935) / 0.055; if (dx * dx + dy * dy <= 1) { r = 56; g = 116; b = 158; } }
+          if (u >= 0.56 && u <= 0.62 && v >= 0.7 && v <= 0.84) { r = 150; g = 148; b = 142; }
+        } else {
+          if (v < 0.4) { r = 168 + (40 * v) / 0.4; g = 203 + (25 * v) / 0.4; b = 234 + (8 * v) / 0.4; }
+          else { r = 88; g = 88; b = 90; }
+          const buildings = [
+            [0.02, 0.2, 0.42, 0.74, 132, 132, 130], [0.22, 0.4, 0.34, 0.74, 168, 168, 164],
+            [0.42, 0.58, 0.3, 0.74, 146, 146, 144], [0.78, 0.98, 0.38, 0.74, 158, 156, 152],
+          ];
+          for (const bd of buildings) {
+            if (u >= bd[0] && u <= bd[1] && v >= bd[2] && v <= bd[3]) {
+              r = bd[4]; g = bd[5]; b = bd[6];
+              if (u >= bd[0] + 0.02 && u <= bd[1] - 0.02 && v >= bd[2] + 0.04 && v <= bd[3] - 0.04 &&
+                  Math.floor((x - bd[0] * W) / 26) % 2 === 0 && Math.floor((y - bd[2] * H) / 30) % 2 === 0) {
+                r = 74; g = 76; b = 78;
+              }
+            }
+          }
+          const trees = [[0.3, 0.55, 0.085, 56, 122, 48], [0.62, 0.52, 0.1, 64, 130, 54], [0.9, 0.56, 0.075, 50, 116, 46]];
+          for (const t of trees) {
+            const dx = (u - t[0]) / t[2], dy = (v - t[1]) / (t[2] * 1.5);
+            if (dx * dx + dy * dy <= 1) { r = t[3]; g = t[4]; b = t[5]; }
+          }
+          for (const cx of [0.3, 0.62, 0.9]) {
+            if (Math.abs(u - cx) <= 0.008 && v >= 0.6 && v <= 0.72) { r = 104; g = 76; b = 52; }
+          }
+          if (v >= 0.665 && v < 0.74) { r = 170; g = 122; b = 96; }
+          if (v >= 0.74 && v <= 0.99) { r = 68; g = 68; b = 70; }
+          if (v >= 0.76 && v <= 0.96 && u >= 0.38 && u <= 0.62 && Math.floor((x - 0.38 * W) / 34) % 2 === 0) { r = 228; g = 228; b = 224; }
+          { const dx = (u - 0.16) / 0.09, dy = (v - 0.86) / 0.04; if (dx * dx + dy * dy <= 1) { r = 58; g = 118; b = 160; } }
+        }
+        const delta = ((Math.floor(x / 16) + Math.floor(y / 16)) % 5 - 2) * 3;
+        const i = (y * W + x) * 4;
+        data[i] = v5Clamp(Math.round(r + delta), 0, 255);
+        data[i + 1] = v5Clamp(Math.round(g + delta), 0, 255);
+        data[i + 2] = v5Clamp(Math.round(b + delta), 0, 255);
+        data[i + 3] = 255;
+      }
+    }
+    return { width: W, height: H, data };
+  }
+
+  // Class mask → RGBA pixels (class colours)
+  function v5MaskToRgba(mask, W, H) {
+    const out = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i += 1) {
+      const c = V5_CLASS_RGB[V5_CLASSES[mask[i] || 0]];
+      out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = 255;
+    }
+    return out;
+  }
+  /* ==== v0.5 scene math end ============================================= */
+
   /* ------------------------------------------------------------ rendering */
   const FIELD_BY_KEY = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
 
@@ -2426,20 +3061,442 @@
     }
   }
 
+  const METHOD_LABEL_EN = {
+    valid_ratio: 'Valid gaze ratio', missing_ratio: 'Missing coordinate ratio', sample_rate_hz: 'Estimated sampling rate',
+    rgb_excluded_ratio: 'RGB excluded ratio', fixation_count: 'Fixation count', fixation_duration: 'Fixation duration',
+    fixation_rate: 'Fixation rate per second', saccade_amplitude: 'Saccade amplitude', saccade_velocity: 'Saccade velocity',
+    px_per_deg: 'px per degree conversion', aoi_dwell: 'AOI dwell time', aoi_dwell_ratio: 'AOI dwell ratio',
+    aoi_visits: 'AOI visits', ttff: 'Time to first fixation (TTFF)', transition_count: 'AOI transition count',
+    transition_probability: 'AOI transition probability', stationary_entropy: 'Stationary gaze entropy',
+    transition_entropy: 'Transition gaze entropy', coefficient_k: 'Coefficient K (Ambient/Focal)', focal_ratio: 'Focal ratio',
+    time_bin: 'Time-bin metrics', pupil_delta_mm: 'Baseline-corrected pupil change (Δpupil)',
+    bcea: 'Bivariate contour ellipse area (BCEA)', nni: 'Nearest-neighbour index (NNI)',
+    scanpath_similarity: 'Scanpath string similarity', inter_subject_consistency: 'Inter-subject scanpath agreement',
+    scene_segmentation_rule: 'Scene element segmentation (rule-based)', external_scene_mask: 'External scene mask',
+    gaze_scene_match: 'Gaze–scene element matching', attention_index: 'Attention index (attention_index)',
+    cohens_d: "Effect size (Cohen's d)", welch_t: 'Welch t-test', mean_diff_ci: '95% CI of mean difference',
+    effect_size_ci: '95% CI of effect size', holm_bonferroni_p_adj: 'Holm-adjusted p (p_adj)',
+    p_value: 'p-value & alpha', figure_export: 'Figure export (SVG · PNG)',
+    figure_pdf_export: 'PDF vector figure export', scene_gaze_figure: 'Scene–gaze matching figure',
+  };
+  const METHOD_GROUP_EN = {
+    '품질': 'Quality', 'I-VT': 'I-VT', 'AOI': 'AOI', '전이': 'Transitions', '시계열': 'Time series',
+    '공간': 'Spatial', '장면': 'Scene', '통계': 'Statistics', '그림': 'Figures',
+  };
+
   function renderMethodology() {
     const tbody = document.querySelector('#methodologyTable tbody');
     if (!tbody) return;
     tbody.innerHTML = METHODOLOGY.map(
       (item) => `<tr>
-        <td class="metric-name">${esc(item.label)}</td>
+        <td class="metric-name">${esc(isEn() ? (METHOD_LABEL_EN[item.key] || item.label) : item.label)}</td>
         <td><span class="kind-badge kind-${item.kind}">${item.kind}</span></td>
         <td>${esc(item.unit)}</td>
         <td class="mono-cell">${esc(item.formula)}</td>
         <td class="boundary-cell">${esc(item.boundary)}</td>
       </tr>`
     ).join('');
-    $('methodologyScope').textContent = `${METHODOLOGY.length}개 지표 · v${VERSION}`;
+    $('methodologyScope').textContent = T(`${METHODOLOGY.length}개 지표 · v${VERSION}`, `${METHODOLOGY.length} metrics · v${VERSION}`);
     $('methodRefs').innerHTML = Object.values(REFERENCES).map((ref) => `<li>${esc(ref)}</li>`).join('');
+  }
+
+  /* ------------------------------------------------ v0.5 scene elements panel */
+  const sceneCtl = () => state.scenePanel;
+
+  function sceneImageSource() {
+    const sc = sceneCtl();
+    if (sc.sourceKind === 'image' && sc.imageData) return sc.imageData;
+    const key = V5_DEMO_SCENES[sc.name] ? sc.name : 'urban_forest';
+    if (!sc._demoCache) sc._demoCache = {};
+    if (!sc._demoCache[key]) sc._demoCache[key] = v5DemoScene(key, 960, 540);
+    return sc._demoCache[key];
+  }
+
+  function rebuildSceneMask(forceRule) {
+    const sc = sceneCtl();
+    if (sc.maskKind === 'external' && !forceRule) return;
+    const img = sceneImageSource();
+    sc.mask = v5ClassifyScene(img.data, img.width, img.height);
+    sc.maskWidth = img.width;
+    sc.maskHeight = img.height;
+    sc.maskKind = 'rule';
+    sc.maskLabel = '';
+  }
+
+  function computeSceneMatch() {
+    const sc = sceneCtl();
+    if (!sc.mask) return;
+    const segments = state.analysis ? state.analysis.segments : [];
+    const samples = state.frame ? state.frame.samples : [];
+    const screen = state.frame && state.frame.screen ? state.frame.screen : { w: 1920, h: 1080 };
+    sc.match = v5MatchGaze(sc.mask, sc.maskWidth, sc.maskHeight, segments, samples, screen.w || 1920, screen.h || 1080);
+  }
+
+  function resampleMask(mask, mw, mh, nw, nh) {
+    if (mw === nw && mh === nh) return { mask, width: nw, height: nh };
+    const out = new Uint8Array(nw * nh);
+    for (let y = 0; y < nh; y += 1) {
+      const sy = Math.min(mh - 1, Math.floor((y * mh) / nh));
+      for (let x = 0; x < nw; x += 1) {
+        const sx = Math.min(mw - 1, Math.floor((x * mw) / nw));
+        out[y * nw + x] = mask[sy * mw + sx];
+      }
+    }
+    return { mask: out, width: nw, height: nh };
+  }
+
+  function refreshScene(rebuild) {
+    const sc = sceneCtl();
+    if (rebuild) rebuildSceneMask(true);
+    computeSceneMatch();
+    renderScenePanel();
+  }
+
+  function setSceneDemo(name) {
+    const sc = sceneCtl();
+    const key = V5_DEMO_SCENES[name] ? name : 'urban_forest';
+    sc.name = key;
+    sc.sourceKind = 'demo';
+    sc.imageData = null;
+    sc.maskKind = 'rule';
+    sc.maskLabel = '';
+    sc.mask = null;
+    refreshScene(true);
+    if (state.table) runAnalysis();
+  }
+
+  function loadSceneImageFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 960 / Math.max(1, img.width));
+        const W = Math.max(8, Math.round(img.width * scale));
+        const H = Math.max(8, Math.round(img.height * scale));
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const ctx = cv.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, W, H);
+        const id = ctx.getImageData(0, 0, W, H);
+        const sc = sceneCtl();
+        sc.sourceKind = 'image';
+        sc.name = 'upload';
+        sc.label = file.name;
+        sc.imageData = { width: W, height: H, data: new Uint8ClampedArray(id.data) };
+        sc.maskKind = 'rule';
+        sc.maskLabel = '';
+        sc.mask = null;
+        refreshScene(true);
+        if (state.table) runAnalysis();
+        toast(T(`${file.name} 장면을 분할했습니다.`, `Segmented scene ${file.name}.`));
+      };
+      img.onerror = () => toast(T('이미지를 읽을 수 없습니다.', 'Could not read the image.'));
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function applyExternalMask(mask, mw, mh, label) {
+    const sc = sceneCtl();
+    const img = sceneImageSource();
+    const res = resampleMask(mask, mw, mh, img.width, img.height);
+    sc.mask = res.mask;
+    sc.maskWidth = res.width;
+    sc.maskHeight = res.height;
+    sc.maskKind = 'external';
+    sc.maskLabel = label || '';
+    computeSceneMatch();
+    renderScenePanel();
+    if (state.table) runAnalysis();
+  }
+
+  function loadSceneMaskFile(file) {
+    if (/\.json$/i.test(file.name)) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const obj = JSON.parse(String(reader.result));
+          const rows = obj.mask || obj.labels;
+          if (!rows || !rows.length) throw new Error(T('mask 배열이 없습니다.', 'No mask array found.'));
+          const names = (obj.classes || V5_CLASSES).map((c) => String(c).toLowerCase());
+          const mh = rows.length, mw = rows[0].length;
+          const mask = new Uint8Array(mw * mh);
+          for (let y = 0; y < mh; y += 1) {
+            for (let x = 0; x < mw; x += 1) {
+              const v = rows[y][x];
+              let idx;
+              if (typeof v === 'string') {
+                idx = names.indexOf(v.toLowerCase());
+                if (idx < 0) idx = V5_CLASS_INDEX[v.toLowerCase()];
+              } else idx = Number(v);
+              mask[y * mw + x] = idx >= 0 && idx < V5_CLASSES.length ? idx : 5;
+            }
+          }
+          applyExternalMask(mask, mw, mh, file.name);
+          toast(T('외부 마스크를 적용했습니다.', 'Applied external mask.'));
+        } catch (err) {
+          toast(err.message || T('마스크 JSON을 읽을 수 없습니다.', 'Could not read the mask JSON.'));
+        }
+      };
+      reader.readAsText(file);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement('canvas');
+        cv.width = img.width; cv.height = img.height;
+        const ctx = cv.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        const id = ctx.getImageData(0, 0, img.width, img.height).data;
+        const mw = img.width, mh = img.height;
+        const mask = new Uint8Array(mw * mh);
+        const palette = V5_CLASSES.map((c) => V5_CLASS_RGB[c]);
+        let gray = true;
+        for (let i = 0; i < mw * mh && gray; i += 1) {
+          if (id[i * 4] !== id[i * 4 + 1] || id[i * 4 + 1] !== id[i * 4 + 2]) gray = false;
+        }
+        for (let i = 0; i < mw * mh; i += 1) {
+          const r = id[i * 4], g = id[i * 4 + 1], b = id[i * 4 + 2];
+          if (gray) {
+            mask[i] = r < V5_CLASSES.length ? r : 5;
+          } else {
+            let best = 5, bestD = Infinity;
+            for (let k = 0; k < palette.length; k += 1) {
+              const dr = r - palette[k][0], dg = g - palette[k][1], db = b - palette[k][2];
+              const d = dr * dr + dg * dg + db * db;
+              if (d < bestD) { bestD = d; best = k; }
+            }
+            mask[i] = best;
+          }
+        }
+        applyExternalMask(mask, mw, mh, file.name);
+        toast(T('외부 마스크를 적용했습니다.', 'Applied external mask.'));
+      };
+      img.onerror = () => toast(T('마스크 이미지를 읽을 수 없습니다.', 'Could not read the mask image.'));
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function drawSceneCanvas() {
+    const canvas = sceneCanvasEl();
+    if (!canvas) return;
+    const W = canvas.width, H = canvas.height;
+    const ctx = canvas.getContext('2d');
+    const sc = sceneCtl();
+    const img = sceneImageSource();
+    ctx.clearRect(0, 0, W, H);
+
+    const put = (pixels, pw, ph, alpha) => {
+      const tmp = document.createElement('canvas');
+      tmp.width = pw; tmp.height = ph;
+      const tctx = tmp.getContext('2d');
+      const idata = tctx.createImageData(pw, ph);
+      idata.data.set(pixels);
+      tctx.putImageData(idata, 0, 0);
+      ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+      ctx.drawImage(tmp, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+    };
+
+    if (sc.view === 'original' || !sc.mask) {
+      put(img.data, img.width, img.height, 1);
+    } else if (sc.view === 'mask') {
+      put(v5MaskToRgba(sc.mask, sc.maskWidth, sc.maskHeight), sc.maskWidth, sc.maskHeight, 1);
+    } else {
+      put(img.data, img.width, img.height, 1);
+      put(v5MaskToRgba(sc.mask, sc.maskWidth, sc.maskHeight), sc.maskWidth, sc.maskHeight, 0.45);
+      if (state.analysis) {
+        const condSel = $('previewCondition') ? $('previewCondition').value : '';
+        const subSel = $('previewSubject') ? $('previewSubject').value : '';
+        const visible = state.analysis.segments.filter(
+          (s) => s.type === 'fixation' && (!condSel || String(s.condition || '—') === condSel) && (!subSel || String(s.subject || 'all') === subSel)
+        );
+        const screen = state.frame ? state.frame.screen : { w: sc.maskWidth, h: sc.maskHeight };
+        const sx = W / (screen.w || 1), sy = H / (screen.h || 1);
+        visible.forEach((s, i) => {
+          const cls = v5ClassAt(sc.mask, sc.maskWidth, sc.maskHeight, s.cx, s.cy, screen.w, screen.h);
+          const col = V5_CLASS_RGB[V5_CLASSES[cls]];
+          const rr = clamp(Math.sqrt(clamp(s.duration / 8, 18, 150)) * 1.35, 2.5, 12);
+          ctx.beginPath();
+          ctx.arc(s.cx * sx, s.cy * sy, rr, 0, Math.PI * 2);
+          ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+          ctx.fill();
+          ctx.lineWidth = i === 0 ? 2 : 1;
+          ctx.strokeStyle = i === 0 ? '#141413' : '#FAF9F5';
+          ctx.stroke();
+        });
+      }
+    }
+    // compact legend on the canvas (top-left)
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.textBaseline = 'middle';
+    let lx = 12;
+    const ly = 16;
+    V5_CLASSES.forEach((name) => {
+      const count = sc.mask ? (v5AreaPct(sc.mask, sc.maskWidth, sc.maskHeight).counts[V5_CLASS_INDEX[name]] / (sc.maskWidth * sc.maskHeight)) * 100 : 0;
+      if (count <= 0) return;
+      const col = V5_CLASS_RGB[name];
+      ctx.fillStyle = `rgba(250,249,245,0.85)`;
+      const label = sceneLabel(name);
+      const tw = ctx.measureText(label).width + 24;
+      ctx.fillRect(lx - 4, ly - 9, tw, 18);
+      ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      ctx.fillRect(lx, ly - 5, 10, 10);
+      ctx.fillStyle = '#141413';
+      ctx.fillText(label, lx + 14, ly + 0.5);
+      lx += tw + 4;
+    });
+  }
+
+  function renderSceneChart() {
+    const host = $('sceneChart');
+    if (!host) return;
+    const sc = sceneCtl();
+    const match = sc.match;
+    if (!match) {
+      host.innerHTML = `<p class="muted">${esc(T('장면을 불러오면 요소별 막대가 나타납니다.', 'Load a scene to see the element bars.'))}</p>`;
+      return;
+    }
+    const rows = match.elements.filter((e) => e.area_pct > 0 || e.fixation_count > 0);
+    const maxV = Math.max(1, ...rows.map((e) => Math.max(e.area_pct, e.dwell_pct)));
+    const rowH = 26, W = 520, left = 108, right = 46;
+    const H = rows.length * rowH + 6;
+    const bw = W - left - right;
+    const parts = [];
+    parts.push(`<svg xmlns="${NS}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(T('요소별 면적 대비 체류 막대', 'Area vs dwell bars by element'))}">`);
+    rows.forEach((e, i) => {
+      const y = i * rowH + 4;
+      const col = V5_CLASS_RGB[e.class];
+      const aw = (e.area_pct / maxV) * bw;
+      const dw = (e.dwell_pct / maxV) * bw;
+      parts.push(`<text x="${left - 8}" y="${y + 16}" text-anchor="end" font-size="11" fill="#26251f">${esc(sceneLabel(e.class))}</text>`);
+      parts.push(`<rect x="${left}" y="${y + 3}" width="${Math.max(0.5, aw).toFixed(1)}" height="8" rx="2" fill="#cfc9ba" stroke="#8c8677" stroke-width="0.5"/>`);
+      parts.push(`<text x="${(left + aw + 4).toFixed(1)}" y="${y + 10.5}" font-size="9.5" fill="#6b6a66">${e.area_pct.toFixed(1)}</text>`);
+      parts.push(`<rect x="${left}" y="${y + 13}" width="${Math.max(0.5, dw).toFixed(1)}" height="8" rx="2" fill="rgb(${col[0]},${col[1]},${col[2]})" stroke="#3d3b36" stroke-width="0.5"/>`);
+      parts.push(`<text x="${(left + dw + 4).toFixed(1)}" y="${y + 20.5}" font-size="9.5" fill="#26251f">${e.dwell_pct.toFixed(1)}</text>`);
+    });
+    parts.push('</svg>');
+    const legend = `<div class="legend"><span><i style="background:#cfc9ba;border:1px solid #8c8677"></i>${esc(T('면적 %', 'area %'))}</span><span><i style="background:${V5_CLASS_COLORS.vegetation}"></i>${esc(T('체류 %', 'dwell %'))}</span></div>`;
+    host.innerHTML = legend + parts.join('');
+  }
+
+  function renderScenePanel() {
+    const sc = sceneCtl();
+    if (!$('sceneElementTable')) return;
+    const match = sc.match;
+    const rows = match ? match.elements : [];
+    const label = sc.sourceKind === 'image' ? sc.label : (isEn() ? V5_DEMO_SCENES[sc.name].en : V5_DEMO_SCENES[sc.name].ko);
+    if ($('sceneMeta')) {
+      $('sceneMeta').textContent = `${label} · ${sc.maskWidth}×${sc.maskHeight} · ` +
+        (sc.maskKind === 'external' ? T('외부 마스크', 'external mask') + (sc.maskLabel ? ` (${sc.maskLabel})` : '') : T('규칙 기반 분할', 'rule-based'));
+    }
+    let top = null;
+    rows.forEach((e) => {
+      if (e.area_pct > 0 && Number.isFinite(e.attention_index) && (!top || e.attention_index > top.attention_index)) top = e;
+    });
+    if ($('sceneTopElement')) $('sceneTopElement').textContent = top ? sceneLabel(top.class) : '—';
+    if ($('sceneTopIndex')) $('sceneTopIndex').textContent = top ? top.attention_index.toFixed(2) : '—';
+    if ($('sceneMethod')) $('sceneMethod').textContent = sc.maskKind === 'external' ? T('외부 마스크', 'External mask') : T('규칙 기반', 'Rule-based');
+    const tbody = document.querySelector('#sceneElementTable tbody');
+    if (tbody) {
+      if (!rows.length) tbody.innerHTML = '<tr><td colspan="10" class="muted">—</td></tr>';
+      else {
+        tbody.innerHTML = rows.map((e) => `<tr>
+          <td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${V5_CLASS_COLORS[e.class]}"></span>${esc(sceneLabel(e.class))}</td>
+          <td class="num">${e.area_pct.toFixed(1)}</td>
+          <td class="num">${e.fixation_count}</td>
+          <td class="num">${fmt(e.dwell_ms, 0)}</td>
+          <td class="num">${e.dwell_pct.toFixed(1)}</td>
+          <td class="num">${Number.isFinite(e.mean_fixation_ms) ? e.mean_fixation_ms.toFixed(1) : '—'}</td>
+          <td class="num">${Number.isFinite(e.pupil_mm) ? e.pupil_mm.toFixed(2) : '—'}</td>
+          <td class="num">${Number.isFinite(e.mean_k) ? e.mean_k.toFixed(2) : '—'}</td>
+          <td class="num strong">${Number.isFinite(e.attention_index) ? e.attention_index.toFixed(2) : '—'}</td>
+          <td class="num">${e.sample_pct.toFixed(1)}</td>
+        </tr>`).join('');
+      }
+    }
+    if ($('sceneBoundary')) $('sceneBoundary').textContent = T(V5_BOUNDARY_KO, V5_BOUNDARY_EN);
+    if ($('sceneNote')) {
+      $('sceneNote').textContent = T(
+        '응시 중심점(고정 구간)을 마스크 클래스에 매핑한 값입니다. attention_index가 1보다 크면 면적보다 시선이 더 몰렸고, 1보다 작으면 덜 머물렀다는 뜻입니다. 마스크 품질에 의존하는 탐색 지표입니다.',
+        'Fixation centroids (I-VT fixations) mapped to mask classes. attention_index above 1 means more gaze than the area suggests, below 1 means less. These are exploratory values that depend on mask quality.'
+      );
+    }
+    const viewMap = { original: 'sceneViewOriginal', mask: 'sceneViewMask', gaze: 'sceneViewGaze' };
+    Object.keys(viewMap).forEach((k) => { if ($(viewMap[k])) $(viewMap[k]).setAttribute('aria-pressed', String(sc.view === k)); });
+    const demoMap = { urban_forest: 'sceneDemoForest', urban_street: 'sceneDemoStreet' };
+    Object.keys(demoMap).forEach((k) => { if ($(demoMap[k])) $(demoMap[k]).setAttribute('aria-pressed', String(sc.sourceKind === 'demo' && sc.name === k)); });
+    renderSceneChart();
+    drawSceneCanvas();
+  }
+
+  function sceneElementCaption() {
+    const sc = sceneCtl();
+    const label = sc.sourceKind === 'image' ? sc.label : (isEn() ? V5_DEMO_SCENES[sc.name].en : V5_DEMO_SCENES[sc.name].ko);
+    return sc.maskKind === 'external'
+      ? T(`장면 요소와 시선 — ${label} (외부 마스크 ${sc.maskLabel || ''})`, `Scene elements and gaze — ${label} (external mask ${sc.maskLabel || ''})`)
+      : T(`장면 요소와 시선 — ${label} (규칙 기반 분할 rule_color_v1 · 딥러닝 시맨틱 분할 아님)`, `Scene elements and gaze — ${label} (rule-based rule_color_v1 · not semantic segmentation)`);
+  }
+
+  function sceneElementSvgMarkup() {
+    const canvas = sceneCanvasEl();
+    if (!canvas) return null;
+    const W = canvas.width, H = canvas.height, pad = 78;
+    const title = sceneElementCaption();
+    const parts = [];
+    parts.push(`<rect x="0" y="0" width="${W}" height="${H + pad}" fill="#FAF9F5"/>`);
+    parts.push(`<image x="0" y="0" width="${W}" height="${H}" href="${canvas.toDataURL('image/png')}"/>`);
+    parts.push(`<text x="14" y="${H + 22}" font-size="14" font-weight="600" fill="#141413">${esc(title)}</text>`);
+    parts.push(`<text x="14" y="${H + 40}" font-size="10.5" fill="#6b6a66">${esc(T('attention_index = dwell% / area% · 마스크 품질에 의존하는 탐색 지표', 'attention_index = dwell% / area% · exploratory, depends on mask quality'))}</text>`);
+    let lx = 14;
+    const ly = H + 60;
+    V5_CLASSES.forEach((name) => {
+      const col = V5_CLASS_RGB[name];
+      parts.push(`<rect x="${lx}" y="${ly - 9}" width="11" height="11" rx="2" fill="rgb(${col[0]},${col[1]},${col[2]})"/>`);
+      parts.push(`<text x="${lx + 16}" y="${ly + 1}" font-size="11" fill="#26251f">${esc(sceneLabel(name))}</text>`);
+      lx += 16 + sceneLabel(name).length * 10.5 + 14;
+    });
+    return `<svg xmlns="${NS}" viewBox="0 0 ${W} ${H + pad}" width="${W}" height="${H + pad}" role="img" aria-label="${esc(title)}">${parts.join('')}</svg>`;
+  }
+
+  function downloadElementSvg() {
+    const markup = sceneElementSvgMarkup();
+    if (!markup) {
+      toast(T('장면을 먼저 불러와 주세요.', 'Load a scene first.'));
+      return;
+    }
+    const sc = sceneCtl();
+    const name = `${fileStem(isEn() ? 'gazera_scene_elements_en' : 'gazera_scene_elements')}_${sc.sourceKind === 'image' ? 'upload' : sc.name}_${dateStamp()}.svg`;
+    downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), name);
+    toast(T('장면–시선 오버레이 SVG를 내려받았습니다.', 'Downloaded the scene–gaze overlay SVG.'));
+  }
+
+  function downloadElementPng(scale = 2) {
+    const canvas = sceneCanvasEl();
+    if (!canvas) {
+      toast(T('장면을 먼저 불러와 주세요.', 'Load a scene first.'));
+      return;
+    }
+    const sc = sceneCtl();
+    const out = document.createElement('canvas');
+    out.width = canvas.width * scale;
+    out.height = canvas.height * scale;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#FAF9F5';
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(canvas, 0, 0, out.width, out.height);
+    out.toBlob((blob) => {
+      if (!blob) {
+        toast(T('PNG 변환에 실패했습니다.', 'PNG conversion failed.'));
+        return;
+      }
+      const name = `${fileStem(isEn() ? 'gazera_scene_elements_en' : 'gazera_scene_elements')}_${sc.sourceKind === 'image' ? 'upload' : sc.name}_${dateStamp()}@${scale}x.png`;
+      downloadBlob(blob, name);
+      toast(T(`PNG(${out.width}×${out.height})로 내려받았습니다.`, `Downloaded PNG (${out.width}×${out.height}).`));
+    }, 'image/png');
   }
 
   /* --------------------------------------------- stimulus & RGB exclusion */
@@ -3716,6 +4773,28 @@
         note: 'Welch t-test와 Welch–Satterthwaite 95% 신뢰구간, Cohen\'s d는 Hedges–Olkin 95% 구간, p_adj는 표의 지표 전체(family_size)에 대한 Holm–Bonferroni 보정값입니다. 정규성 검정과 순위 검정 전환은 Python 엔진이 합니다.',
       };
     })();
+    const scenePayload = (() => {
+      const sc = sceneCtl();
+      if (!sc.match) return null;
+      const roundEl = (row) => roundRow(row, 6);
+      const label = sc.sourceKind === 'image' ? sc.label : (isEn() ? V5_DEMO_SCENES[sc.name].en : V5_DEMO_SCENES[sc.name].ko);
+      return {
+        name: label,
+        source: sc.sourceKind === 'image' ? `image:${sc.label}` : `demo:${sc.name}`,
+        method: sc.maskKind === 'external' ? 'external_mask' : 'rule_color_v1',
+        mask_label: sc.maskLabel || null,
+        width: sc.maskWidth,
+        height: sc.maskHeight,
+        classes: V5_CLASSES,
+        class_labels: Object.fromEntries(V5_CLASSES.map((n) => [n, { ko: V5_CLASS_LABELS[n][0], en: V5_CLASS_LABELS[n][1] }])),
+        class_colors: V5_CLASS_COLORS,
+        rule_thresholds: sc.maskKind === 'external' ? null : V5_RULE,
+        elements: sc.match.elements.map(roundEl),
+        by_recording: sc.match.byRecording.map(roundEl),
+        boundary_ko: V5_BOUNDARY_KO,
+        boundary_en: V5_BOUNDARY_EN,
+      };
+    })();
     return {
       schema: 'gazera.result.v1',
       schema_version: SCHEMA_VERSION,
@@ -3757,6 +4836,20 @@
               scanpath_similarity: spatialPayload.scanpath_similarity,
             }
           : null,
+        scene: scenePayload
+          ? {
+              name: scenePayload.name,
+              method: scenePayload.method,
+              width: scenePayload.width,
+              height: scenePayload.height,
+              top_element: (() => {
+                const scored = scenePayload.elements.filter((e) => e.area_pct > 0 && Number.isFinite(e.attention_index));
+                if (!scored.length) return null;
+                const top = scored.slice().sort((a, b) => b.attention_index - a.attention_index)[0];
+                return { class: top.class, area_pct: top.area_pct, dwell_pct: top.dwell_pct, attention_index: top.attention_index };
+              })(),
+            }
+          : null,
       },
       participants: participants.map((p) => ({
         subject: p.subject,
@@ -3795,6 +4888,7 @@
       transitions: transitionPayload,
       timeseries: timeseriesPayload,
       spatial: spatialPayload,
+      scene: scenePayload,
       methodology: {
         version: VERSION,
         schema_version: SCHEMA_VERSION,
@@ -3979,7 +5073,27 @@
       lines.push('_(공간 분석 없음)_');
     }
     lines.push('');
-    lines.push('## 8. 조건 간 비교 (Welch t · 95% CI · Holm)');
+    lines.push('## 8. 장면 요소 · 시선 매칭');
+    lines.push('');
+    const sceneB = bundle.scene;
+    if (sceneB) {
+      lines.push(`- 장면 **${mdCell(sceneB.name)}** (${sceneB.width}×${sceneB.height}) · 분할 방법 **${sceneB.method}** · 출처 \`${mdCell(sceneB.source)}\``);
+      lines.push('');
+      lines.push('| 요소 | 면적(%) | 응시 수 | 체류(ms) | 체류(%) | 평균 응시(ms) | 동공(mm) | 평균 K | 집중 지수 | 샘플(%) |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+      sceneB.elements.forEach((e) => {
+        lines.push(
+          `| ${mdCell(e.label_ko)} | ${mdCell(e.area_pct, 2)} | ${e.fixation_count} | ${mdCell(e.dwell_ms, 1)} | ${mdCell(e.dwell_pct, 2)} | ` +
+            `${mdCell(e.mean_fixation_ms, 1)} | ${mdCell(e.pupil_mm, 2)} | ${mdCell(e.mean_k, 2)} | ${mdCell(e.attention_index, 2)} | ${mdCell(e.sample_pct, 2)} |`
+        );
+      });
+      lines.push('');
+      lines.push('장면 요소는 색채·위치 규칙(ExG 과잉녹색 지수 등) 또는 외부 마스크로 배정되며 딥러닝 시맨틱 분할이 아닙니다. `attention_index = dwell_pct / area_pct`(>1 집중 · <1 비집중)이며 마스크 품질에 의존하는 탐색 지표입니다.');
+    } else {
+      lines.push('_(장면 분석 없음 — 장면 요소 패널에서 데모 장면 또는 이미지를 불러오면 매칭됩니다)_');
+    }
+    lines.push('');
+    lines.push('## 9. 조건 간 비교 (Welch t · 95% CI · Holm)');
     lines.push('');
     const statistics = bundle.statistics;
     if (statistics) {
@@ -4012,7 +5126,7 @@
       lines.push('_(조건이 2개 이상이어야 비교합니다)_');
     }
     lines.push('');
-    lines.push('## 9. 지표 정의 · 근거 · 경계');
+    lines.push('## 10. 지표 정의 · 근거 · 경계');
     lines.push('');
     lines.push('| 구분 | 지표 | 단위 | 수식 | 경계 |');
     lines.push('| --- | --- | --- | --- | --- |');
@@ -4026,7 +5140,7 @@
     lines.push('');
     Object.values(REFERENCES).forEach((ref) => lines.push(`- ${ref}`));
     lines.push('');
-    lines.push('## 10. 고지와 인용');
+    lines.push('## 11. 고지와 인용');
     lines.push('');
     lines.push('- 데이터: 합성 데모는 100% 자체 생성이며 실제 피험자 정보가 없습니다. 업로드한 파일은 브라우저 안에서만 처리됩니다.');
     lines.push('- 라이선스: MIT License · Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University.');
@@ -4120,6 +5234,8 @@
       renderTimeseries();
       renderSpatial();
       renderPreviewSelectors();
+      computeSceneMatch();
+      renderScenePanel();
       renderRgbSummary();
       renderRgbCompare(base, state.analysis);
       drawCanvas();
@@ -4275,8 +5391,12 @@
     $('previewCondition').addEventListener('change', () => {
       renderPreviewSelectors();
       drawCanvas();
+      renderScenePanel();
     });
-    $('previewSubject').addEventListener('change', drawCanvas);
+    $('previewSubject').addEventListener('change', () => {
+      drawCanvas();
+      renderScenePanel();
+    });
 
     if ($('dlSceneSvg')) $('dlSceneSvg').addEventListener('click', downloadSceneSvg);
     if ($('dlScenePng')) $('dlScenePng').addEventListener('click', () => downloadScenePng(2));
@@ -4406,17 +5526,94 @@
       if (color) $('stimNote').textContent = `스포이드 · ${rgbHex(color)} (${color.r}, ${color.g}, ${color.b}) — 누르면 제외 목록에 추가됩니다`;
     });
 
+    /* --- v0.5 language toggle + scene elements panel -------------------- */
+    document.querySelectorAll('.lang-opt').forEach((btn) => {
+      btn.addEventListener('click', () => setLang(btn.getAttribute('data-lang')));
+    });
+    if ($('sceneDemoForest')) $('sceneDemoForest').addEventListener('click', () => setSceneDemo('urban_forest'));
+    if ($('sceneDemoStreet')) $('sceneDemoStreet').addEventListener('click', () => setSceneDemo('urban_street'));
+    if ($('sceneViewOriginal')) $('sceneViewOriginal').addEventListener('click', () => { sceneCtl().view = 'original'; renderScenePanel(); });
+    if ($('sceneViewMask')) $('sceneViewMask').addEventListener('click', () => { sceneCtl().view = 'mask'; renderScenePanel(); });
+    if ($('sceneViewGaze')) $('sceneViewGaze').addEventListener('click', () => { sceneCtl().view = 'gaze'; renderScenePanel(); });
+    if ($('dlElementSvg')) $('dlElementSvg').addEventListener('click', downloadElementSvg);
+    if ($('dlElementPng')) $('dlElementPng').addEventListener('click', () => downloadElementPng(2));
+    const sceneInput = $('sceneInput');
+    const sceneDrop = $('sceneDropzone');
+    if (sceneDrop && sceneInput) {
+      sceneDrop.addEventListener('click', () => sceneInput.click());
+      sceneDrop.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sceneInput.click(); }
+      });
+      ['dragenter', 'dragover'].forEach((ev) =>
+        sceneDrop.addEventListener(ev, (e) => { e.preventDefault(); sceneDrop.classList.add('dragover'); })
+      );
+      ['dragleave', 'drop'].forEach((ev) =>
+        sceneDrop.addEventListener(ev, (e) => { e.preventDefault(); sceneDrop.classList.remove('dragover'); })
+      );
+      sceneDrop.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const f = dt && dt.files && dt.files[0];
+        if (f) loadSceneImageFile(f);
+      });
+      sceneInput.addEventListener('change', () => {
+        if (sceneInput.files && sceneInput.files[0]) loadSceneImageFile(sceneInput.files[0]);
+        sceneInput.value = '';
+      });
+    }
+    const maskInput = $('sceneMaskInput');
+    const maskDrop = $('sceneMaskDropzone');
+    if (maskDrop && maskInput) {
+      maskDrop.addEventListener('click', () => maskInput.click());
+      maskDrop.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); maskInput.click(); }
+      });
+      ['dragenter', 'dragover'].forEach((ev) =>
+        maskDrop.addEventListener(ev, (e) => { e.preventDefault(); maskDrop.classList.add('dragover'); })
+      );
+      ['dragleave', 'drop'].forEach((ev) =>
+        maskDrop.addEventListener(ev, (e) => { e.preventDefault(); maskDrop.classList.remove('dragover'); })
+      );
+      maskDrop.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const f = dt && dt.files && dt.files[0];
+        if (f) loadSceneMaskFile(f);
+      });
+      maskInput.addEventListener('change', () => {
+        if (maskInput.files && maskInput.files[0]) loadSceneMaskFile(maskInput.files[0]);
+        maskInput.value = '';
+      });
+    }
+
     window.addEventListener('resize', () => {
       // canvas is fixed-size; CSS scales it, nothing to redraw
     });
   }
 
+  function initScenePanel() {
+    const sc = sceneCtl();
+    sc.name = 'urban_forest';
+    sc.sourceKind = 'demo';
+    sc.view = 'gaze';
+    sc.maskKind = 'rule';
+    sc.maskLabel = '';
+    sc.mask = null;
+    rebuildSceneMask(true);
+    computeSceneMatch();
+    renderScenePanel();
+  }
+
   /* ----------------------------------------------------------------- boot */
   function boot() {
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      state.lang = saved === 'en' ? 'en' : 'ko';
+    } catch (e) { state.lang = 'ko'; }
     bind();
     initRgb();
     renderAoiEditor(BANDS);
+    initScenePanel();
     renderMethodology();
+    applyStaticLanguage();
     try {
       loadDemo();
     } catch (err) {
@@ -4440,6 +5637,23 @@
     buildBundle,
     markdownReport,
     methodology: METHODOLOGY,
+    i18n: { setLang, applyStaticLanguage, t: T, dictionary: I18N_EN, attrDictionary: I18N_ATTR_EN },
+    v5: {
+      classify: v5ClassifyScene,
+      area: v5AreaPct,
+      match: v5MatchGaze,
+      demo: v5DemoScene,
+      classAt: v5ClassAt,
+      classes: V5_CLASSES,
+      labels: V5_CLASS_LABELS,
+      colors: V5_CLASS_COLORS,
+      rule: V5_RULE,
+      boundary: { ko: V5_BOUNDARY_KO, en: V5_BOUNDARY_EN },
+      sceneState: state.scenePanel,
+      setDemo: setSceneDemo,
+      exportSvg: downloadElementSvg,
+      exportPng: downloadElementPng,
+    },
     v4: {
       welch: v4Welch,
       cohensD: v4CohensD,

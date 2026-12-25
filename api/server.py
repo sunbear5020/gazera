@@ -95,10 +95,19 @@ def _config_from_payload(config_payload: str | None) -> AnalysisConfig:
         pupil_baseline_ms=(
             None if raw.get("pupil_baseline_ms", 500.0) is None else float(raw.get("pupil_baseline_ms", 500.0))
         ),
+        scene=raw.get("scene"),
+        scene_mask=raw.get("scene_mask"),
     )
 
 
-async def _run(file: UploadFile, mapping: str | None, config: str | None, stimulus: UploadFile | None = None):
+async def _run(
+    file: UploadFile,
+    mapping: str | None,
+    config: str | None,
+    stimulus: UploadFile | None = None,
+    scene: UploadFile | None = None,
+    scene_mask: UploadFile | None = None,
+):
     payload = await file.read()
     if not payload:
         raise HTTPException(status_code=400, detail="Empty file")
@@ -114,25 +123,52 @@ async def _run(file: UploadFile, mapping: str | None, config: str | None, stimul
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    if stimulus is None or not stimulus.filename:
+    has_scene_file = scene is not None and bool(scene.filename)
+    has_mask_file = scene_mask is not None and bool(scene_mask.filename)
+    has_stimulus = stimulus is not None and bool(stimulus.filename)
+    if not (has_stimulus or has_scene_file or has_mask_file):
         return gz.analyze(data, cfg)
 
-    # the stimulus is written to a temporary file only for this request and
-    # removed again before the response is returned
-    blob = await stimulus.read()
-    if not blob:
-        raise HTTPException(status_code=400, detail="Empty stimulus file")
-    suffix = Path(stimulus.filename).suffix.lower() or ".png"
+    # uploaded stimulus / scene / mask files are written to a temporary directory
+    # only for this request and removed again before the response is returned
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / f"stimulus{suffix}"
-        path.write_bytes(blob)
-        cfg.stimulus = path
+        if has_stimulus:
+            blob = await stimulus.read()
+            if not blob:
+                raise HTTPException(status_code=400, detail="Empty stimulus file")
+            suffix = Path(stimulus.filename).suffix.lower() or ".png"
+            path = Path(tmp) / f"stimulus{suffix}"
+            path.write_bytes(blob)
+            cfg.stimulus = path
+        if has_scene_file:
+            blob = await scene.read()
+            if not blob:
+                raise HTTPException(status_code=400, detail="Empty scene file")
+            suffix = Path(scene.filename).suffix.lower() or ".png"
+            path = Path(tmp) / f"scene{suffix}"
+            path.write_bytes(blob)
+            cfg.scene = path
+        if has_mask_file:
+            blob = await scene_mask.read()
+            if not blob:
+                raise HTTPException(status_code=400, detail="Empty scene mask file")
+            suffix = Path(scene_mask.filename).suffix.lower() or ".png"
+            path = Path(tmp) / f"scene_mask{suffix}"
+            path.write_bytes(blob)
+            cfg.scene_mask = path
+        if cfg.scene is None and cfg.scene_mask is not None:
+            raise HTTPException(status_code=400, detail="provide scene (demo name or uploaded scene image) when scene_mask is given")
         try:
             result = gz.analyze(data, cfg)
         except (ValueError, FileNotFoundError, RuntimeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if result.rgb_filter is not None:
+        if result.rgb_filter is not None and has_stimulus:
             result.rgb_filter.stimulus = stimulus.filename
+        if result.scene is not None and has_scene_file:
+            result.scene.name = scene.filename
+        if result.scene is not None and has_mask_file:
+            scene_label = scene.filename if has_scene_file else str(cfg.scene)
+            result.scene.source = f"upload:{scene_label}+mask:{scene_mask.filename}"
         return result
 
 
@@ -159,6 +195,13 @@ def health() -> dict[str, Any]:
             "effect_size_ci",
             "bootstrap_ci",
             "figure_export",
+            "figure_pdf_export",
+            "plot_lang",
+            "scene_segmentation",
+            "external_scene_mask",
+            "gaze_scene_match",
+            "attention_index",
+            "scene_gaze_figure",
             "rgb_exclusion",
             "markdown_report",
         ],
@@ -180,12 +223,18 @@ def sample(subjects: int = Query(6, ge=1, le=40), duration: float = Query(6.0, g
 async def analyze(
     file: UploadFile = File(..., description="CSV/TSV gaze export"),
     mapping: str | None = Form(None, description="JSON object: canonical field -> column"),
-    config: str | None = Form(None, description="JSON object with ivt/aois/dvs/rgb settings"),
+    config: str | None = Form(None, description="JSON object with ivt/aois/dvs/rgb/scene settings"),
     stimulus: UploadFile | None = File(
         None, description="optional stimulus image or video for the RGB exclusion filter"
     ),
+    scene: UploadFile | None = File(
+        None, description="optional stimulus image (PNG/JPEG) for scene segmentation; or pass config.scene='urban_forest'"
+    ),
+    scene_mask: UploadFile | None = File(
+        None, description="optional external segmentation mask (PNG greyscale/colour palette or JSON)"
+    ),
 ) -> JSONResponse:
-    result = await _run(file, mapping, config, stimulus)
+    result = await _run(file, mapping, config, stimulus, scene, scene_mask)
     return JSONResponse(result.to_dict())
 
 
@@ -196,8 +245,10 @@ async def export(
     mapping: str | None = Form(None),
     config: str | None = Form(None),
     stimulus: UploadFile | None = File(None, description="optional stimulus image or video"),
+    scene: UploadFile | None = File(None, description="optional scene image"),
+    scene_mask: UploadFile | None = File(None, description="optional external scene mask"),
 ) -> Response:
-    result = await _run(file, mapping, config, stimulus)
+    result = await _run(file, mapping, config, stimulus, scene, scene_mask)
     stem = Path(file.filename or "gazera").stem
     if fmt == "json":
         body = json.dumps(result.to_dict(), ensure_ascii=False, indent=2, default=str)
@@ -241,12 +292,58 @@ async def export(
     )
 
 
+@app.get("/api/scene")
+def scene_info(name: str | None = Query(None, description="demo scene name: urban_forest | urban_street")) -> dict[str, Any]:
+    """Describe the scene segmentation rule; optionally the area split of a demo scene."""
+    body: dict[str, Any] = {
+        "method": gz.RULE_METHOD,
+        "classes": list(gz.CLASSES),
+        "class_labels": {n: {"ko": gz.CLASS_LABELS[n][0], "en": gz.CLASS_LABELS[n][1]} for n in gz.CLASSES},
+        "class_colors": dict(gz.CLASS_COLORS),
+        "thresholds": gz.scene.RULE_THRESHOLDS,
+        "demo_scenes": gz.DEMO_SCENES,
+        "external_mask": {
+            "png": "greyscale/palette pixel = class index (0 vegetation, 1 sky, 2 water, 3 built, 4 earth, 5 unclassified) or RGB nearest class colour",
+            "json": "{'classes': [...], 'mask': [[class name or index, ...], ...]}",
+            "form_field": "scene_mask (POST /api/analyze, /api/export)",
+        },
+        "boundary": gz.scene.SCENE_BOUNDARY_KO,
+    }
+    if name:
+        if name not in gz.DEMO_SCENES:
+            raise HTTPException(status_code=404, detail=f"unknown demo scene: {name}")
+        mask = gz.classify_scene(gz.demo_scene(name, width=480, height=270))
+        body["demo"] = {"name": name, **gz.scene_area(mask)}
+    return body
+
+
+@app.get("/api/scene/demo.png")
+def scene_demo_png(
+    name: str = Query("urban_forest"),
+    width: int = Query(960, ge=64, le=3840),
+    height: int = Query(540, ge=64, le=2160),
+) -> Response:
+    """Synthetic demo scene as PNG."""
+    if name not in gz.DEMO_SCENES:
+        raise HTTPException(status_code=404, detail=f"unknown demo scene: {name}")
+    rgb = gz.demo_scene(name, width=width, height=height)
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.fromarray(rgb, mode="RGB").save(buffer, format="PNG")
+    return Response(
+        content=buffer.getvalue(),
+        media_type="image/png",
+        headers={"Content-Disposition": f'inline; filename="gazera_scene_{name}.png"'},
+    )
+
+
 @app.get("/")
 def root() -> dict[str, Any]:
     return {
         "name": "GAZERA Core API",
         "version": APP_VERSION,
-        "endpoints": ["/api/health", "/api/sample", "/api/analyze", "/api/export"],
+        "endpoints": ["/api/health", "/api/sample", "/api/analyze", "/api/export", "/api/scene", "/api/scene/demo.png"],
         "rgb_exclusion": {
             "form_field": "stimulus",
             "config": ["exclude_rgb", "rgb_tolerance", "stimulus_offset_ms", "rgb_frame_bucket_ms"],
@@ -274,9 +371,17 @@ def root() -> dict[str, Any]:
         },
         "figures": {
             "module": "gazera_core.figures",
-            "names": ["heatmap_bcea", "scanpath", "timeseries"],
-            "formats": ["svg", "png"],
+            "names": ["heatmap_bcea", "scanpath", "timeseries", "scene_gaze"],
+            "formats": ["svg", "png", "pdf"],
             "default_dpi": 600,
+            "langs": list(gz.SUPPORTED_LANGS),
+        },
+        "scene": {
+            "config": ["scene", "scene_mask"],
+            "demo_scenes": list(gz.DEMO_SCENES),
+            "method": gz.RULE_METHOD,
+            "result_keys": ["scene", "scene.elements", "scene.by_condition", "scene.by_recording"],
+            "info": "/api/scene",
         },
         "notices": NOTICE,
     }
