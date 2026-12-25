@@ -992,3 +992,16 @@ td .ci { display: block; font-size: 9.5px; color: var(--muted); font-family: var
   .lang-toggle { padding: 3px 6px; }
   .scene-toolbar { gap: 8px; }
 }
+
+/* v0.5: header with the KR | EN toggle on narrow screens */
+@media (max-width: 980px) {
+  .lang-toggle { margin-left: auto; }
+}
+@media (max-width: 620px) {
+  .header-inner { gap: 8px; }
+  .header-pill { display: none; }
+  .brand-sub { display: none; }
+}
+@media (min-width: 900px) {
+  #scene .section-head h2 { white-space: nowrap; }
+}

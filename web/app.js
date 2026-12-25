@@ -435,6 +435,12 @@
     if (!(opts && opts.initial)) {
       renderMethodology();
       renderScenePanel();
+      if (state.table) renderMapping();
+      if (state.analysis) {
+        renderKpis();
+        renderStatsTable();
+        renderPreviewSelectors();
+      }
     }
   }
 
@@ -2471,13 +2477,25 @@
   /* ------------------------------------------------------------ rendering */
   const FIELD_BY_KEY = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
 
+  const FIELD_LABEL_EN = {
+    timestamp: 'Time', gaze_x: 'Gaze X', gaze_y: 'Gaze Y', pupil: 'Pupil', validity: 'Validity', event: 'Event',
+    subject: 'Participant', trial: 'Trial', condition: 'Condition', media_width: 'Screen width', media_height: 'Screen height',
+  };
+  const STAT_LABEL_EN = {
+    fixationCount: 'Fixations', fixationMean: 'Mean fixation (ms)', fixationRate: 'Fixations per second',
+    saccadeCount: 'Saccades', saccadeAmplitude: 'Saccade amplitude (°)', saccadePeak: 'Saccade velocity (°/s)',
+    aoiStationaryEntropy: 'Stationary entropy (bits)', aoiTransitionEntropy: 'Transition entropy (bits)',
+  };
+
   function renderMapping() {
     const grid = $('mappingGrid');
     grid.innerHTML = '';
     if (!state.table) return;
     const { columns } = state.table;
     const detected = Object.keys(state.mapping).length;
-    $('mapStatus').textContent = detected ? `자동 매핑 ${detected}개` : '수동 지정 필요';
+    $('mapStatus').textContent = detected
+      ? T(`자동 매핑 ${detected}개`, `Auto-mapped ${detected}`)
+      : T('수동 지정 필요', 'Manual mapping needed');
 
     for (const field of FIELDS) {
       if (['media_width', 'media_height', 'trial'].includes(field.key) && !state.mapping[field.key]) continue;
@@ -2485,14 +2503,17 @@
       wrap.className = 'field';
       const label = document.createElement('label');
       label.setAttribute('for', `map-${field.key}`);
-      label.innerHTML = `${field.label}${field.required ? ' <span class="req">*</span>' : ''}`;
+      const fieldLabel = isEn() ? (FIELD_LABEL_EN[field.key] || field.label) : field.label;
+      label.innerHTML = `${esc(fieldLabel)}${field.required ? ' <span class="req">*</span>' : ''}`;
       const select = document.createElement('select');
       select.id = `map-${field.key}`;
       select.dataset.field = field.key;
 
       const none = document.createElement('option');
       none.value = '';
-      none.textContent = field.key === 'validity' ? '자동 (모든 유효성 열)' : '사용 안 함';
+      none.textContent = field.key === 'validity'
+        ? T('자동 (모든 유효성 열)', 'Auto (all validity columns)')
+        : T('사용 안 함', 'Not used');
       select.appendChild(none);
 
       for (const col of columns) {
@@ -2677,12 +2698,12 @@
     const valid = mean(participants.map((p) => p.validRatio));
     const hz = state.quality.hz;
     const items = [
-      { k: '응시 횟수', v: fmt(avgFixCount, 1), d: 'recording 평균' },
-      { k: '평균 응시시간', v: `${fmt(avgFixMean, 0)}<small>ms</small>`, d: 'Fixation mean' },
-      { k: '도약 평균 진폭', v: `${fmt(avgAmp, 2)}<small>°</small>`, d: 'Saccade amplitude' },
-      { k: '유효 시선', v: pct(valid), d: 'valid samples' },
-      { k: '추정 샘플링', v: hz ? `${hz.toFixed(0)}<small>Hz</small>` : '—', d: 'median dt' },
-      { k: '총 분석 구간', v: `${fmt(totalDuration, 1)}<small>s</small>`, d: `${n} recording · ${conditions.length}조건` },
+      { k: T('응시 횟수', 'Fixations'), v: fmt(avgFixCount, 1), d: T('recording 평균', 'per recording') },
+      { k: T('평균 응시시간', 'Mean fixation'), v: `${fmt(avgFixMean, 0)}<small>ms</small>`, d: 'Fixation mean' },
+      { k: T('도약 평균 진폭', 'Mean saccade amplitude'), v: `${fmt(avgAmp, 2)}<small>°</small>`, d: 'Saccade amplitude' },
+      { k: T('유효 시선', 'Valid gaze'), v: pct(valid), d: 'valid samples' },
+      { k: T('추정 샘플링', 'Est. sampling'), v: hz ? `${hz.toFixed(0)}<small>Hz</small>` : '—', d: 'median dt' },
+      { k: T('총 분석 구간', 'Total analysed span'), v: `${fmt(totalDuration, 1)}<small>s</small>`, d: T(`${n} recording · ${conditions.length}조건`, `${n} recordings · ${conditions.length} conditions`) },
     ];
     grid.innerHTML = items
       .map((item, i) => `<div class="kpi${i === items.length - 1 ? ' accent' : ''}"><div class="k">${item.k}</div><div class="v">${item.v}</div><div class="d">${item.d}</div></div>`)
@@ -2722,19 +2743,19 @@
   // metric list shared by the table, the JSON bundle and the Markdown report
   function statsMetricList(aois) {
     const metrics = [
-      { key: 'fixationCount', label: '응시 횟수', digits: 1 },
-      { key: 'fixationMean', label: '평균 응시(ms)', digits: 0 },
-      { key: 'fixationRate', label: '초당 응시', digits: 2 },
-      { key: 'saccadeCount', label: '도약 횟수', digits: 1 },
-      { key: 'saccadeAmplitude', label: '도약 진폭(°)', digits: 2 },
-      { key: 'saccadePeak', label: '도약 속도(°/s)', digits: 0 },
-      { key: 'aoiStationaryEntropy', label: '정지 엔트로피(bits)', digits: 3 },
-      { key: 'aoiTransitionEntropy', label: '전이 엔트로피(bits)', digits: 3 },
+      { key: 'fixationCount', label: T('응시 횟수', 'Fixations'), digits: 1 },
+      { key: 'fixationMean', label: T('평균 응시(ms)', 'Mean fixation (ms)'), digits: 0 },
+      { key: 'fixationRate', label: T('초당 응시', 'Fixations/s'), digits: 2 },
+      { key: 'saccadeCount', label: T('도약 횟수', 'Saccades'), digits: 1 },
+      { key: 'saccadeAmplitude', label: T('도약 진폭(°)', 'Saccade amplitude (°)'), digits: 2 },
+      { key: 'saccadePeak', label: T('도약 속도(°/s)', 'Saccade velocity (°/s)'), digits: 0 },
+      { key: 'aoiStationaryEntropy', label: T('정지 엔트로피(bits)', 'Stationary entropy (bits)'), digits: 3 },
+      { key: 'aoiTransitionEntropy', label: T('전이 엔트로피(bits)', 'Transition entropy (bits)'), digits: 3 },
     ];
     for (const aoi of aois) {
       metrics.push({
         key: `aoi:${aoi.name}`,
-        label: `${aoi.name} 체류`,
+        label: T(`${aoi.name} 체류`, `${aoi.name} dwell`),
         digits: 1,
         value: (p) => (p.aois[aoi.name]?.ratio || 0) * 100,
         unit: '%',
